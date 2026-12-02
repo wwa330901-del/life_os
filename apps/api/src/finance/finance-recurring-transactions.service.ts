@@ -15,6 +15,11 @@ import { taipeiDateKey, taipeiHour } from '../common/taipei-date';
 import { CreateFinanceRecurringTransactionDto } from './dto/create-finance-recurring-transaction.dto';
 import { UpdateFinanceRecurringTransactionDto } from './dto/update-finance-recurring-transaction.dto';
 
+/** 扣款日／平帳日都是 UTC 午夜存的日期，顯示成「11/5」。 */
+function dayLabel(date: Date): string {
+  return `${date.getUTCMonth() + 1}/${date.getUTCDate()}`;
+}
+
 type RecurringWithRelations = {
   id: string;
   spaceId: string;
@@ -181,6 +186,22 @@ export class FinanceRecurringTransactionsService {
       if (claimed.count === 0) continue;
 
       try {
+        // 2026-12-03：補記過去日期的帳之前，先看這個帳戶在扣款日當天或之後
+        // 有沒有平帳過——平帳填的是「實際有多少」，那筆錢早就算進去了，
+        // 再補一筆會重複（平帳後補跑又記了平帳日以前的定期收入，餘額憑空多出來）。
+        // 這種情況只標記這個月已處理、發 LINE 說明。
+        const reconciled = await this.reconciledOnOrAfter(r, triggerDate);
+        if (reconciled) {
+          const label = r.note || this.describe(r);
+          await this.lineNotifier
+            .notifyBySpace(
+              r.spaceId,
+              `🔔 定期交易「${label}」${dayLabel(triggerDate)} 這筆沒有補記：` +
+                `你 ${dayLabel(reconciled.date)} 平帳過「${reconciled.accountName}」，那時的餘額已經包含它了。`,
+            )
+            .catch((error) => this.logger.error(`定期交易 ${r.id} 略過補記但 LINE 通知失敗`, error));
+          continue;
+        }
         await this.fire(r, triggerDate);
       } catch (error) {
         this.logger.error(`定期交易 ${r.id} 處理失敗`, error);
@@ -189,6 +210,20 @@ export class FinanceRecurringTransactionsService {
           .catch(() => undefined);
       }
     }
+  }
+
+  /** 這筆定期交易動到的帳戶（轉帳的話兩邊都算），在扣款日當天或之後有沒有平帳紀錄。 */
+  private async reconciledOnOrAfter(
+    r: RecurringWithRelations,
+    triggerDate: Date,
+  ): Promise<{ date: Date; accountName: string } | null> {
+    const accountIds = [r.accountId, ...(r.toAccountId ? [r.toAccountId] : [])];
+    const found = await this.prisma.financeReconciliation.findFirst({
+      where: { spaceId: r.spaceId, accountId: { in: accountIds }, date: { gte: triggerDate } },
+      include: { account: true },
+      orderBy: { date: 'asc' },
+    });
+    return found ? { date: found.date, accountName: found.account.name } : null;
   }
 
   private async fire(r: RecurringWithRelations, triggerDate: Date) {
