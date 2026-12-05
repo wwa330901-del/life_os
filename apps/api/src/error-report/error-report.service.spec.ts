@@ -31,6 +31,16 @@ describe('ErrorReportService', () => {
     expect(await service.report('S', '第 21 種', undefined, T)).toBe(false);
   });
 
+  it('stays quiet on a one-off database disconnect, reports when it keeps happening', async () => {
+    const { service, lineNotifier } = make();
+    const msg = 'Invalid `prisma.appleCalendarConnection.findMany()` invocation:\nDatabase error. Code: `57P01`. Message: `terminating connection due to administrator command`';
+    expect(await service.report('Scheduler', msg, undefined, T)).toBe(false);
+    expect(await service.report('Scheduler', msg, undefined, later(40))).toBe(false);
+    expect(await service.report('Scheduler', "Can't reach database server", undefined, later(45))).toBe(false);
+    expect(await service.report('Scheduler', msg, undefined, later(50))).toBe(true);
+    expect(lineNotifier.notifyByUser.mock.calls[0][1]).toContain('可能真的連不上了');
+  });
+
   it('is fed by logger.error with context and the Error', () => {
     const reporter = { report: jest.fn().mockResolvedValue(true) };
     const logger = new ReportingLogger(reporter as never);
