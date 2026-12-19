@@ -28,7 +28,7 @@ function makeService() {
   };
   const loans = { create: jest.fn(), addRepayment: jest.fn(), list: jest.fn() };
   const advances = { create: jest.fn(), addRepayment: jest.fn(), list: jest.fn() };
-  const stockTransactions = { create: jest.fn() };
+  const stockTransactions = { create: jest.fn(), checkNewTrade: jest.fn().mockResolvedValue('0050') };
   const reconcile = {
     preview: jest.fn().mockResolvedValue({ bookBalance: 6820, plan: { difference: -1820, type: 'EXPENSE', amount: 1820, categoryName: '忘記記帳' } }),
     reconcile: jest.fn(),

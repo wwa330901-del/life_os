@@ -1,4 +1,5 @@
-import { IsDateString, IsEnum, IsNumber, IsOptional, IsString, Min } from 'class-validator';
+import { IsDateString, IsEnum, IsNumber, IsOptional, IsString, Min, Max } from 'class-validator';
+import { AMOUNT_TOO_LARGE, MAX_AMOUNT } from '../amount-limit';
 import { FinanceTransactionType } from '../../../generated/prisma/client.js';
 
 export class CreateFinanceTransactionDto {
@@ -7,6 +8,7 @@ export class CreateFinanceTransactionDto {
 
   @IsNumber()
   @Min(0.01)
+  @Max(MAX_AMOUNT, { message: AMOUNT_TOO_LARGE })
   amount: number;
 
   @IsString()

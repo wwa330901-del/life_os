@@ -14,6 +14,7 @@ import { dueTriggerDate, recurringMonthStatus } from './finance-recurring-schedu
 import { taipeiDateKey, taipeiHour } from '../common/taipei-date';
 import { CreateFinanceRecurringTransactionDto } from './dto/create-finance-recurring-transaction.dto';
 import { UpdateFinanceRecurringTransactionDto } from './dto/update-finance-recurring-transaction.dto';
+import { assertAmountInRange } from './amount-limit';
 
 /** 扣款日／平帳日都是 UTC 午夜存的日期，顯示成「11/5」。 */
 function dayLabel(date: Date): string {
@@ -81,6 +82,7 @@ export class FinanceRecurringTransactionsService {
   }
 
   async create(userId: string, spaceId: string, dto: CreateFinanceRecurringTransactionDto) {
+    assertAmountInRange(dto.amount);
     await this.access.assertPersonalSpace(userId, spaceId);
     await this.transactions.validate(spaceId, dto);
     return this.prisma.financeRecurringTransaction.create({
@@ -99,6 +101,7 @@ export class FinanceRecurringTransactionsService {
   }
 
   async update(userId: string, spaceId: string, id: string, dto: UpdateFinanceRecurringTransactionDto) {
+    assertAmountInRange(dto.amount);
     await this.access.assertPersonalSpace(userId, spaceId);
     const existing = await this.getOrThrow(spaceId, id);
     const merged = {

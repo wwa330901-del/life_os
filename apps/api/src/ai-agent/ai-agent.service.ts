@@ -2,6 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import type Anthropic from '@anthropic-ai/sdk';
 import { randomUUID } from 'crypto';
 import { PrismaService } from '../prisma/prisma.service';
+import { getOrCreateCalendarSpace } from '../spaces/calendar-space';
 import { AiUsageService } from '../knowledge/ai-usage.service';
 import { AI_QUERY_TOOLS, AiQueryToolsService } from '../ai-assistant/ai-query-tools.service';
 import { ReminderOverviewService } from '../daily-brief/reminder-overview.service';
@@ -862,7 +863,7 @@ export class AiAgentService {
   private async buildContext(userId: string, channel: AgentChannel, state: AgentState | null): Promise<AgentContext> {
     const [personal, calendar] = await Promise.all([
       this.prisma.space.findUnique({ where: { ownerUserId: userId } }),
-      this.prisma.space.findUnique({ where: { calendarOwnerUserId: userId } }),
+      getOrCreateCalendarSpace(this.prisma, userId),
     ]);
     const connectedTargets: CalendarSyncTarget[] = [];
     if (calendar) {
@@ -1116,7 +1117,7 @@ export class AiAgentService {
         return { needsConfirmation: true, summary };
       }
       case 'get_financial_health':
-        return (await this.financeHealth.forUser(ctx.userId)) ?? { error: '找不到個人空間' };
+        return (await this.financeHealth.forUser(ctx.userId)) ?? { error: '找不到你的帳號資料' };
       case 'get_life_review':
         return (await this.lifeReview.build(ctx.userId, args.period === 'month' ? 'month' : 'week')) ?? '這段時間還沒有記錄';
       case 'get_reminder_overview':
@@ -1135,7 +1136,7 @@ export class AiAgentService {
 
   private async recordTransaction(ctx: AgentContext, args: ToolArgs) {
     const spaceId = ctx.personalSpaceId;
-    if (!spaceId) throw new Error('找不到個人空間，請先登入 App 一次');
+    if (!spaceId) throw new Error('找不到你的帳號資料，請先登入 App 一次');
     const type = args.type === 'INCOME' ? FinanceTransactionType.INCOME : FinanceTransactionType.EXPENSE;
     const amount = Number(args.amount);
     if (!(amount > 0)) throw new Error('金額要大於 0');
@@ -1183,7 +1184,7 @@ export class AiAgentService {
    * account record_transaction. */
   private async recordTransfer(ctx: AgentContext, args: ToolArgs) {
     const spaceId = ctx.personalSpaceId;
-    if (!spaceId) throw new Error('找不到個人空間，請先登入 App 一次');
+    if (!spaceId) throw new Error('找不到你的帳號資料，請先登入 App 一次');
     const amount = Number(args.amount);
     if (!(amount > 0)) throw new Error('金額要大於 0');
 
@@ -1315,7 +1316,7 @@ export class AiAgentService {
   }
 
   private requireCalendarSpace(ctx: AgentContext): string {
-    if (!ctx.calendarSpaceId) throw new Error('這個使用者還沒有行事曆空間，請先到 App 開啟行事曆');
+    if (!ctx.calendarSpaceId) throw new Error('找不到行事曆，請稍後再試');
     return ctx.calendarSpaceId;
   }
 

@@ -1,4 +1,4 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { BadRequestException, Injectable, Logger } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
 import { PrismaService } from '../prisma/prisma.service';
 import { isTaiwanHoliday } from '../common/scheduling/taiwan-holiday-calendar';
@@ -100,6 +100,51 @@ export class StocksPriceService {
       // close; warn rather than error, and never let it affect the
       // official daily-close cache above.
       this.logger.warn('盤中即時股價更新失敗（非官方介面，屬預期內狀況）', error);
+    }
+  }
+
+  /** 新股票代號：先看快取有沒有名稱，沒有就問證交所即時報價介面（上市、上櫃一起問）。
+   * 找到就把名稱和最近成交價存進快取（新買的股票馬上有名稱和報價）。
+   * 回傳 'found'／'not_found'；介面連不上回 'unknown'（不能因為證交所掛掉就擋使用者記帳）。 */
+  async lookupStock(code: string): Promise<'found' | 'not_found' | 'unknown'> {
+    const cached = await this.prisma.stockPriceCache.findUnique({ where: { stockCode: code } });
+    if (cached?.stockName) return 'found';
+    if (!/^[0-9A-Z]{4,7}$/.test(code)) return 'not_found';
+    try {
+      const res = await fetch(
+        `https://mis.twse.com.tw/stock/api/getStockInfo.jsp?ex_ch=tse_${code}.tw|otc_${code}.tw&json=1&_=${Date.now()}`,
+        { headers: { 'User-Agent': 'Mozilla/5.0' }, signal: AbortSignal.timeout(5000) },
+      );
+      if (!res.ok) return 'unknown';
+      const body = (await res.json()) as { msgArray?: Array<TwseMisRow & { y?: string; d?: string }> };
+      if (!Array.isArray(body.msgArray)) return 'unknown';
+      const item = body.msgArray.find((r) => r.c === code && r.n);
+      if (!item) return 'not_found';
+      const last = Number(item.z);
+      const price = Number.isFinite(last) && last > 0 ? last : Number(item.y);
+      const date = /^\d{8}$/.test(item.d ?? '')
+        ? new Date(`${item.d!.slice(0, 4)}-${item.d!.slice(4, 6)}-${item.d!.slice(6, 8)}T00:00:00Z`)
+        : null;
+      const priceFields =
+        Number.isFinite(price) && price > 0 && date && !cached?.dailyClosePrice
+          ? { dailyClosePrice: price, dailyCloseDate: date }
+          : {};
+      await this.prisma.stockPriceCache.upsert({
+        where: { stockCode: code },
+        create: { stockCode: code, stockName: item.n, ...priceFields },
+        update: { stockName: item.n, ...priceFields },
+      });
+      return 'found';
+    } catch (error) {
+      this.logger.warn(`查股票代號 ${code} 失敗（證交所介面），先放行`, error);
+      return 'unknown';
+    }
+  }
+
+  /** 查不到就擋；證交所連不上就放行（不能因為對方掛掉就不能記帳）。 */
+  async assertStockExists(stockCode: string) {
+    if ((await this.lookupStock(stockCode)) === 'not_found') {
+      throw new BadRequestException(`找不到股票代號「${stockCode}」，請確認是上市或上櫃的代號（例如台積電是 2330、元大台灣50 是 0050）`);
     }
   }
 

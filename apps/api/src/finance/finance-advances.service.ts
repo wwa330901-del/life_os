@@ -6,6 +6,7 @@ import { CreateFinanceAdvanceDto } from './dto/create-finance-advance.dto';
 import { CreateFinanceAdvanceRepaymentDto } from './dto/create-finance-advance-repayment.dto';
 import { UpdateFinanceAdvanceDto } from './dto/update-finance-advance.dto';
 import { UpdateFinanceAdvanceRepaymentDto } from './dto/update-finance-advance-repayment.dto';
+import { assertAmountInRange } from './amount-limit';
 
 type PrincipalShape = {
   initialTransaction: { amount: number } | null;
@@ -73,6 +74,7 @@ export class FinanceAdvancesService {
   }
 
   async create(userId: string, spaceId: string, dto: CreateFinanceAdvanceDto) {
+    assertAmountInRange(dto.amount);
     await this.access.assertPersonalSpace(userId, spaceId);
     if (dto.opening) {
       // 期初代墊（開始記帳前就墊出去的）：只記現在還沒收回多少，不動任何帳戶。
@@ -119,6 +121,7 @@ export class FinanceAdvancesService {
     advanceId: string,
     dto: CreateFinanceAdvanceRepaymentDto,
   ) {
+    assertAmountInRange(dto.amount);
     await this.access.assertPersonalSpace(userId, spaceId);
     await this.assertAccount(spaceId, dto.accountId);
     const advance = await this.getOrThrow(spaceId, advanceId);
@@ -155,6 +158,7 @@ export class FinanceAdvancesService {
    * live on the linked `initialTransaction` (same "single source of truth
    * on the transaction row" convention as `FinanceLoansService.update`). */
   async update(userId: string, spaceId: string, advanceId: string, dto: UpdateFinanceAdvanceDto) {
+    assertAmountInRange(dto.amount);
     await this.access.assertPersonalSpace(userId, spaceId);
     const advance = await this.getOrThrow(spaceId, advanceId);
     if (dto.accountId) await this.assertAccount(spaceId, dto.accountId);
@@ -208,6 +212,7 @@ export class FinanceAdvancesService {
     repaymentId: string,
     dto: UpdateFinanceAdvanceRepaymentDto,
   ) {
+    assertAmountInRange(dto.amount);
     await this.access.assertPersonalSpace(userId, spaceId);
     if (dto.accountId) await this.assertAccount(spaceId, dto.accountId);
     const advance = await this.getOrThrow(spaceId, advanceId);

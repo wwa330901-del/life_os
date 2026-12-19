@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
+import { getOrCreateCalendarSpace } from '../spaces/calendar-space';
 import { CalendarEventsService } from '../calendar/calendar-events.service';
 import { taipeiTodayRange } from '../common/taipei-date';
 import { LineReplyService } from './line-reply.service';
@@ -34,13 +35,7 @@ export class LineCalendarCommandsService {
       return;
     }
 
-    const space = await this.prisma.space.findUnique({
-      where: { calendarOwnerUserId: userId },
-    });
-    if (!space) {
-      await respond('你還沒有行事曆空間，請先到元序 App 建立一個。');
-      return;
-    }
+    const space = await getOrCreateCalendarSpace(this.prisma, userId);
 
     await this.calendarEventsService.create(userId, space.id, {
       title: parsed.title,
@@ -65,7 +60,7 @@ export class LineCalendarCommandsService {
       where: { calendarOwnerUserId: userId },
     });
     if (!space) {
-      await this.out.reply(replyToken, '你還沒有行事曆空間，請先到元序 App 建立一個。');
+      await this.out.reply(replyToken, '今天沒有行程。');
       return;
     }
 

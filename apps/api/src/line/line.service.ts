@@ -561,7 +561,7 @@ export class LineService {
 
     if (text === '財務健檢') {
       const health = await this.financeHealth.forUser(userId);
-      await this.out.reply(replyToken, health ? formatFinanceHealth(health) : '找不到你的個人空間，請先到元序 App 登入一次。');
+      await this.out.reply(replyToken, health ? formatFinanceHealth(health) : '找不到你的帳號資料，請先到元序 App 登入一次。');
       return;
     }
 
@@ -581,7 +581,7 @@ export class LineService {
     }
     if (text === '訂閱' || text === '我的訂閱') {
       const subs = await this.subscriptionService.listForUser(userId);
-      await this.out.reply(replyToken, subs ? subscriptionsText(subs) : '找不到你的個人空間，請先到元序 App 登入一次。');
+      await this.out.reply(replyToken, subs ? subscriptionsText(subs) : '找不到你的帳號資料，請先到元序 App 登入一次。');
       return;
     }
     if (LineService.AI_USAGE_KEYWORDS.includes(text)) {

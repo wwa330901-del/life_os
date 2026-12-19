@@ -1,6 +1,7 @@
 import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { SpaceType } from '../../generated/prisma/client.js';
+import { getOrCreateCalendarSpace } from './calendar-space';
 
 @Injectable()
 export class SpacesService {
@@ -21,17 +22,8 @@ export class SpacesService {
    * means a second call for the same user just returns their existing one
    * rather than erroring — the "space list" screen's create button is
    * idempotent from the user's point of view. */
-  async getOrCreateCalendarSpace(userId: string) {
-    const existing = await this.prisma.space.findUnique({ where: { calendarOwnerUserId: userId } });
-    if (existing) return existing;
-    const user = await this.prisma.user.findUniqueOrThrow({ where: { id: userId } });
-    return this.prisma.space.create({
-      data: {
-        type: SpaceType.CALENDAR,
-        name: `${user.name} 的行事曆`,
-        calendarOwnerUserId: userId,
-      },
-    });
+  getOrCreateCalendarSpace(userId: string) {
+    return getOrCreateCalendarSpace(this.prisma, userId);
   }
 
   /** All spaces a user is allowed to see: their personal space and their

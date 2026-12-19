@@ -69,7 +69,7 @@ export const AI_QUERY_TOOLS = [
   {
     type: 'function' as const,
     name: 'list_calendar_events',
-    description: '列出使用者行事曆空間裡指定日期範圍的事件，不填日期則預設今天起未來30天。',
+    description: '列出使用者行事曆裡指定日期範圍的事件，不填日期則預設今天起未來30天。',
     parameters: {
       type: 'object',
       properties: {
@@ -125,7 +125,7 @@ export class AiQueryToolsService {
 
   private async getFinanceOverview(userId: string, args: ToolArgs) {
     const spaceId = await this.personalSpaceId(userId);
-    if (!spaceId) return { error: '這個使用者還沒有個人空間' };
+    if (!spaceId) return { error: '找不到這個使用者的帳號資料' };
     const month = typeof args.month === 'string' ? args.month : taipeiCurrentMonth();
     const [summary, budgetStatus] = await Promise.all([
       this.financeTransactions.monthlySummary(userId, spaceId, month),
@@ -149,7 +149,7 @@ export class AiQueryToolsService {
    * 月收支、看不到帳戶餘額。算法同 App「帳戶」分頁、LINE「財務總覽」。 */
   private async listAccountBalances(userId: string) {
     const spaceId = await this.personalSpaceId(userId);
-    if (!spaceId) return { error: '這個使用者還沒有個人空間' };
+    if (!spaceId) return { error: '找不到這個使用者的帳號資料' };
     const accounts = await this.financeAccounts.list(userId, spaceId);
     if (accounts.length === 0) return { accounts: [], note: '還沒有任何帳戶，請先到 App 的記帳「帳戶」分頁新增' };
     const isCard = (a: (typeof accounts)[number]) => a.type === FinanceAccountType.CREDIT_CARD;
@@ -169,7 +169,7 @@ export class AiQueryToolsService {
 
   private async listFinanceTransactions(userId: string, args: ToolArgs) {
     const spaceId = await this.personalSpaceId(userId);
-    if (!spaceId) return { error: '這個使用者還沒有個人空間' };
+    if (!spaceId) return { error: '找不到這個使用者的帳號資料' };
     const month = typeof args.month === 'string' ? args.month : taipeiCurrentMonth();
     const limit = typeof args.limit === 'number' && args.limit > 0 ? Math.min(args.limit, 100) : 20;
     const type = typeof args.type === 'string' ? (args.type as FinanceTransactionType) : null;
@@ -230,7 +230,7 @@ export class AiQueryToolsService {
 
   private async listCalendarEvents(userId: string, args: ToolArgs) {
     const space = await this.prisma.space.findUnique({ where: { calendarOwnerUserId: userId } });
-    if (!space) return { error: '這個使用者還沒有行事曆空間' };
+    if (!space) return { events: [], note: '還沒有任何行程' };
     const now = new Date();
     const startDate = typeof args.startDate === 'string' ? args.startDate : now.toISOString().slice(0, 10);
     const endDate =

@@ -1,4 +1,5 @@
 import { IsBoolean, IsEnum, IsInt, IsNumber, IsOptional, IsString, Max, Min } from 'class-validator';
+import { AMOUNT_TOO_LARGE, MAX_AMOUNT } from '../amount-limit';
 import {
   FinanceRecurringHolidayAdjustment,
   FinanceTransactionType,
@@ -14,6 +15,7 @@ export class UpdateFinanceRecurringTransactionDto {
   @IsOptional()
   @IsNumber()
   @Min(0.01)
+  @Max(MAX_AMOUNT, { message: AMOUNT_TOO_LARGE })
   amount?: number | null;
 
   @IsOptional()

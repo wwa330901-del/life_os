@@ -10,6 +10,7 @@ import { UpdateFinanceLoanRepaymentDto } from './dto/update-finance-loan-repayme
 import { LoanInstallmentFields } from './dto/loan-installment-fields';
 import { taipeiDateKey } from '../common/taipei-date';
 import { initialInstallmentLastMonth, loanPrincipal } from './loan-installment';
+import { assertAmountInRange } from './amount-limit';
 
 type PrincipalShape = {
   initialTransaction: { amount: number } | null;
@@ -80,6 +81,7 @@ export class FinanceLoansService {
   }
 
   async create(userId: string, spaceId: string, dto: CreateFinanceLoanDto) {
+    assertAmountInRange(dto.amount);
     await this.access.assertPersonalSpace(userId, spaceId);
     const installment = await this.installmentData(spaceId, dto, null);
     if (dto.opening) {
@@ -138,6 +140,7 @@ export class FinanceLoansService {
     loanId: string,
     dto: CreateFinanceLoanRepaymentDto,
   ) {
+    assertAmountInRange(dto.amount);
     await this.access.assertPersonalSpace(userId, spaceId);
     await this.assertAccount(spaceId, dto.accountId);
     const loan = await this.getOrThrow(spaceId, loanId);
@@ -185,6 +188,7 @@ export class FinanceLoansService {
    * `initialTransaction` (see the schema doc comment — this row is the
    * single source of truth for those, not duplicated here). */
   async update(userId: string, spaceId: string, loanId: string, dto: UpdateFinanceLoanDto) {
+    assertAmountInRange(dto.amount);
     await this.access.assertPersonalSpace(userId, spaceId);
     const loan = await this.getOrThrow(spaceId, loanId);
     if (dto.accountId) await this.assertAccount(spaceId, dto.accountId);
@@ -244,6 +248,7 @@ export class FinanceLoansService {
     repaymentId: string,
     dto: UpdateFinanceLoanRepaymentDto,
   ) {
+    assertAmountInRange(dto.amount);
     await this.access.assertPersonalSpace(userId, spaceId);
     if (dto.accountId) await this.assertAccount(spaceId, dto.accountId);
     const loan = await this.getOrThrow(spaceId, loanId);
@@ -328,7 +333,7 @@ export class FinanceLoansService {
     }
 
     const mySpace = await this.prisma.space.findUnique({ where: { ownerUserId: userId } });
-    if (!mySpace) throw new BadRequestException('找不到你的個人空間');
+    if (!mySpace) throw new BadRequestException('找不到你的帳號資料');
 
     const account = await this.prisma.financeAccount.findFirst({
       where: { spaceId: mySpace.id },

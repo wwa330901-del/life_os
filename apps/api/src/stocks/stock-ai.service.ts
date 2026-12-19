@@ -96,7 +96,7 @@ export class StockAiService {
 
   async execute(userId: string, name: string, args: Record<string, unknown>): Promise<unknown> {
     const space = await this.prisma.space.findUnique({ where: { ownerUserId: userId } });
-    if (!space) throw new Error('找不到個人空間，請先登入 App 一次');
+    if (!space) throw new Error('找不到你的帳號資料，請先登入 App 一次');
 
     switch (name) {
       case 'get_stock_portfolio':

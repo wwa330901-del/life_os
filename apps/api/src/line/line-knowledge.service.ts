@@ -1,5 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
+import { getOrCreateCalendarSpace } from '../spaces/calendar-space';
 import { CalendarEventsService } from '../calendar/calendar-events.service';
 import { KnowledgeItemsService } from '../knowledge/knowledge-items.service';
 import { KnowledgeAnalysisPipeline } from '../knowledge/knowledge-analysis-pipeline.service';
@@ -310,16 +311,7 @@ export class LineKnowledgeService {
       return;
     }
 
-    const space = await this.prisma.space.findUnique({
-      where: { calendarOwnerUserId: link.userId },
-    });
-    if (!space) {
-      await this.out.reply(
-        replyToken,
-        '你還沒有行事曆空間，請先到元序 App 建立一個，我先幫你記著這個安排。',
-      );
-      return;
-    }
+    const space = await getOrCreateCalendarSpace(this.prisma, link.userId);
     await this.calendarEventsService.create(link.userId, space.id, {
       title: `${item.title ?? '展覽'}`,
       startAt: scheduledAt.toISOString(),

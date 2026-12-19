@@ -1,3 +1,4 @@
+import { BadRequestException } from '@nestjs/common';
 const TAIPEI_OFFSET_MS = 8 * 60 * 60 * 1000;
 
 /** "今天" for every 今日-labeled feature (首頁儀表板/財務總覽/代辦事項總覽/...)
@@ -22,6 +23,13 @@ export function taipeiTodayRange(): { start: Date; end: Date } {
 /** "YYYY-MM" for Taipei's current calendar month — same reasoning as
  * `taipeiTodayRange`, for month-scoped queries (e.g. 財務總覽's monthly
  * summary) evaluated in the first/last few hours of a month. */
+/** 查詢參數的月份：沒帶就用這個月（2026-12-20 實測報告第 11 項：沒帶月份會 500）。 */
+export function monthParam(month: string | undefined): string {
+  if (!month) return taipeiCurrentMonth();
+  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) throw new BadRequestException('月份格式要像 2026-12');
+  return month;
+}
+
 export function taipeiCurrentMonth(): string {
   const shifted = new Date(Date.now() + TAIPEI_OFFSET_MS);
   return `${shifted.getUTCFullYear()}-${String(shifted.getUTCMonth() + 1).padStart(2, '0')}`;

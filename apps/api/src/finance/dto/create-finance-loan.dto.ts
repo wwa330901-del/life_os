@@ -1,4 +1,5 @@
-import { IsBoolean, IsDateString, IsEnum, IsNumber, IsOptional, IsString, Min, MinLength, ValidateIf } from 'class-validator';
+import { IsBoolean, IsDateString, IsEnum, IsNumber, IsOptional, IsString, Min, MinLength, ValidateIf, Max } from 'class-validator';
+import { AMOUNT_TOO_LARGE, MAX_AMOUNT } from '../amount-limit';
 import { FinanceLoanDirection } from '../../../generated/prisma/client.js';
 import { LoanInstallmentFields } from './loan-installment-fields';
 
@@ -13,6 +14,7 @@ export class CreateFinanceLoanDto extends LoanInstallmentFields {
   /// 一般借貸＝這次借的金額；期初借貸（opening）＝現在還欠多少。
   @IsNumber()
   @Min(0.01)
+  @Max(MAX_AMOUNT, { message: AMOUNT_TOO_LARGE })
   amount: number;
 
   /// 期初借貸（之前就欠的，例如學貸）：不動任何帳戶，accountId 不用填。

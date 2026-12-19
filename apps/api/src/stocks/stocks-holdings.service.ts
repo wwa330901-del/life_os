@@ -1,7 +1,9 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { StocksAccessService } from './stocks-access.service';
+import { StocksPriceService } from './stocks-price.service';
 import { StockTransactionType } from '../../generated/prisma/client.js';
+import { findOversells, oversellMessage, type OversellTrade } from './stock-oversell';
 
 const ZERO_SHARES_EPSILON = 0.0001;
 
@@ -29,6 +31,7 @@ export class StocksHoldingsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly access: StocksAccessService,
+    private readonly prices: StocksPriceService,
   ) {}
 
   async list(userId: string, spaceId: string) {
@@ -123,6 +126,30 @@ export class StocksHoldingsService {
     });
   }
 
+  /** 賣超過持股就擋（2026-12-20 實測報告第 1 項：持 10 股能記賣 999 股，交割時把假的賣出款記進銀行）。
+   * change 把目前的交易列表改成「改完之後」的樣子再整段走一遍；原本就已經有賣超的舊資料
+   * 不會因此卡住，只有這次的改動讓賣超變多才擋。 */
+  async assertNoOversell(
+    spaceId: string,
+    stockCode: string,
+    change: { trades?: (current: OversellTrade[]) => OversellTrade[]; openingShares?: number },
+  ): Promise<void> {
+    const [opening, rows] = await Promise.all([
+      this.prisma.stockOpeningPosition.findUnique({ where: { spaceId_stockCode: { spaceId, stockCode } } }),
+      this.prisma.stockTransaction.findMany({
+        where: { spaceId, stockCode, pending: false },
+        select: { id: true, type: true, shares: true, tradeDate: true, createdAt: true },
+      }),
+    ]);
+    const before = findOversells(opening?.shares ?? 0, rows);
+    const after = findOversells(change.openingShares ?? opening?.shares ?? 0, change.trades ? change.trades(rows) : rows);
+    if (after.length > before.length) {
+      const known = new Set(before.map((o) => `${o.tradeDate.getTime()}:${o.selling}`));
+      const added = after.find((o) => !known.has(`${o.tradeDate.getTime()}:${o.selling}`)) ?? after[0];
+      throw new BadRequestException(oversellMessage(stockCode, added));
+    }
+  }
+
   /** 期初持股（2026-10-06）：開始記帳前就有的股票，跟帳戶期初餘額一樣不動到任何帳戶。 */
   async listOpenings(userId: string, spaceId: string) {
     await this.access.assertPersonalSpace(userId, spaceId);
@@ -146,6 +173,8 @@ export class StocksHoldingsService {
     const stockCode = input.stockCode.trim().toUpperCase();
     if (!stockCode) throw new BadRequestException('請填股票代號');
     const totalCost = input.shares * input.averageCost;
+    await this.prices.assertStockExists(stockCode);
+    await this.assertNoOversell(spaceId, stockCode, { openingShares: input.shares });
     await this.prisma.stockOpeningPosition.upsert({
       where: { spaceId_stockCode: { spaceId, stockCode } },
       create: { spaceId, stockCode, shares: input.shares, totalCost },
@@ -157,6 +186,7 @@ export class StocksHoldingsService {
 
   async removeOpening(userId: string, spaceId: string, stockCode: string) {
     await this.access.assertPersonalSpace(userId, spaceId);
+    await this.assertNoOversell(spaceId, stockCode, { openingShares: 0 });
     await this.prisma.stockOpeningPosition.deleteMany({ where: { spaceId, stockCode } });
     await this.recompute(spaceId, stockCode);
     return { ok: true };

@@ -107,6 +107,14 @@ export class UsersService {
     return this.prisma.user.update({ where: { id: userId }, data: { onboardedAt: new Date() } });
   }
 
+  /** 還沒驗證的帳號重新註冊：用這次填的資料蓋掉（之前那次可能是驗證信沒收到）。 */
+  resetUnverified(
+    userId: string,
+    data: { username: string; passwordHash: string; name: string; verificationCode: string; verificationCodeExpiresAt: Date },
+  ) {
+    return this.prisma.user.update({ where: { id: userId }, data });
+  }
+
   setVerificationCode(userId: string, code: string, expiresAt: Date) {
     return this.prisma.user.update({
       where: { id: userId },

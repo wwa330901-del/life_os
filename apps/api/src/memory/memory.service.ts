@@ -56,7 +56,7 @@ export class MemoryService {
   async addDate(userId: string, input: ImportantDateInput) {
     const title = input.title.trim();
     if (!title) throw new BadRequestException('要有名稱，例如「媽媽生日」');
-    validateMonthDay(input.month, input.day);
+    validateMonthDay(input.month, input.day, input.isLunar ?? false, input.year);
     if (input.year != null && (input.year < 1900 || input.year > 2100)) throw new BadRequestException('年份不對');
     return this.prisma.importantDate.create({
       data: {
@@ -74,7 +74,12 @@ export class MemoryService {
   async updateDate(userId: string, id: string, input: Partial<ImportantDateInput>) {
     const existing = await this.prisma.importantDate.findFirst({ where: { id, ownerUserId: userId } });
     if (!existing) throw new NotFoundException('找不到這個日子');
-    validateMonthDay(input.month ?? existing.month, input.day ?? existing.day);
+    validateMonthDay(
+      input.month ?? existing.month,
+      input.day ?? existing.day,
+      input.isLunar ?? existing.isLunar,
+      input.year !== undefined ? input.year : existing.year,
+    );
     return this.prisma.importantDate.update({
       where: { id },
       data: {
@@ -116,7 +121,14 @@ export class MemoryService {
   }
 }
 
-function validateMonthDay(month: number, day: number) {
+/** 2026-12-20 實測報告第 8 項：2/30、4/31 這種不存在的日子以前也收。
+ * 國曆照每個月的天數（2/29 只有有填年份且不是閏年才擋）；農曆每個月最多 30 天。 */
+export function validateMonthDay(month: number, day: number, isLunar = false, year?: number | null) {
   if (!Number.isInteger(month) || month < 1 || month > 12) throw new BadRequestException('月份要是 1～12');
-  if (!Number.isInteger(day) || day < 1 || day > 31) throw new BadRequestException('日期要是 1～31');
+  const max = isLunar ? 30 : new Date(Date.UTC(year ?? 2000, month, 0)).getUTCDate();
+  if (!Number.isInteger(day) || day < 1 || day > max) {
+    throw new BadRequestException(
+      isLunar ? '農曆每個月最多 30 天' : `${year && month === 2 && day === 29 ? `${year} 年 ` : ''}${month} 月沒有 ${day} 號`,
+    );
+  }
 }

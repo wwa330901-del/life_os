@@ -6,6 +6,7 @@ import { FinanceTransactionType } from '../../generated/prisma/client.js';
 import { CreateFinanceTransactionDto } from './dto/create-finance-transaction.dto';
 import { UpdateFinanceTransactionDto } from './dto/update-finance-transaction.dto';
 import { taipeiCurrentMonth } from '../common/taipei-date';
+import { assertAmountInRange } from './amount-limit';
 
 export interface ValidateInput {
   type: FinanceTransactionType;
@@ -33,6 +34,7 @@ export class FinanceTransactionsService {
   }
 
   async create(userId: string, spaceId: string, dto: CreateFinanceTransactionDto) {
+    assertAmountInRange(dto.amount);
     await this.access.assertPersonalSpace(userId, spaceId);
     await this.validate(spaceId, dto);
     const transaction = await this.prisma.financeTransaction.create({
@@ -54,6 +56,7 @@ export class FinanceTransactionsService {
   }
 
   async update(userId: string, spaceId: string, id: string, dto: UpdateFinanceTransactionDto) {
+    assertAmountInRange(dto.amount);
     await this.access.assertPersonalSpace(userId, spaceId);
     const existing = await this.getOrThrow(spaceId, id);
     const merged: ValidateInput = {

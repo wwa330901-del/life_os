@@ -26,7 +26,7 @@ export class LineFinanceCommandsService {
     if (!space) {
       await this.out.reply(
         replyToken,
-        '找不到你的個人空間，請先到元序 App 登入一次。',
+        '找不到你的帳號資料，請先到元序 App 登入一次。',
       );
       return;
     }
@@ -123,7 +123,7 @@ export class LineFinanceCommandsService {
       where: { ownerUserId: userId },
     });
     if (!space) {
-      await respond('找不到你的個人空間，請先到元序 App 登入一次。');
+      await respond('找不到你的帳號資料，請先到元序 App 登入一次。');
       return true;
     }
     const [categories, accounts] = await Promise.all([
@@ -289,7 +289,7 @@ export class LineFinanceCommandsService {
       where: { ownerUserId: userId },
     });
     if (!space) {
-      await respond('找不到你的個人空間，請先到元序 App 登入一次。');
+      await respond('找不到你的帳號資料，請先到元序 App 登入一次。');
       return true;
     }
     const accounts = await this.prisma.financeAccount.findMany({
@@ -392,7 +392,7 @@ export class LineFinanceCommandsService {
     if (!space) {
       await this.out.reply(
         replyToken,
-        '找不到你的個人空間，請先到元序 App 登入一次。',
+        '找不到你的帳號資料，請先到元序 App 登入一次。',
       );
       return;
     }

@@ -39,3 +39,21 @@ describe('nextOccurrence', () => {
     expect(['9/29', '9/30']).toContain(solarToLunarKey(occ.date));
   });
 });
+
+import { validateMonthDay } from './memory.service';
+
+describe('重要日子日期檢查', () => {
+  it('2/30、4/31 擋下', () => {
+    expect(() => validateMonthDay(2, 30)).toThrow('2 月沒有 30 號');
+    expect(() => validateMonthDay(4, 31)).toThrow('4 月沒有 31 號');
+  });
+  it('2/29 沒填年份可以；有填年份要是閏年', () => {
+    expect(() => validateMonthDay(2, 29)).not.toThrow();
+    expect(() => validateMonthDay(2, 29, false, 2000)).not.toThrow();
+    expect(() => validateMonthDay(2, 29, false, 2001)).toThrow('2001 年 2 月沒有 29 號');
+  });
+  it('農曆最多 30 天', () => {
+    expect(() => validateMonthDay(2, 30, true)).not.toThrow();
+    expect(() => validateMonthDay(2, 31, true)).toThrow('農曆');
+  });
+});

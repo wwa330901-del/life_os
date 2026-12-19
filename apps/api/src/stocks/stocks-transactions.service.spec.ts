@@ -18,10 +18,11 @@ function setup() {
     $transaction: jest.fn((ops: unknown[]) => Promise.resolve(ops)),
   };
   const access = { assertPersonalSpace: jest.fn().mockResolvedValue(undefined) };
-  const holdings = { recompute: jest.fn().mockResolvedValue(undefined) };
+  const holdings = { recompute: jest.fn().mockResolvedValue(undefined), assertNoOversell: jest.fn().mockResolvedValue(undefined) };
+  const prices = { assertStockExists: jest.fn().mockResolvedValue(undefined) };
   const settlement = { financeEntry: jest.fn().mockResolvedValue({ spaceId: 's1', amount: 1000, date: 'x' }) };
-  const service = new StocksTransactionsService(prisma as never, access as never, holdings as never, settlement as never);
-  return { service, prisma, holdings, settlement };
+  const service = new StocksTransactionsService(prisma as never, access as never, holdings as never, settlement as never, prices as never);
+  return { service, prisma, holdings, settlement, prices };
 }
 
 const dto = (tradeDate: string, backfill?: boolean) => ({

@@ -42,7 +42,7 @@ export class RetirementService {
 
   private async spaceOf(userId: string) {
     const space = await this.prisma.space.findUnique({ where: { ownerUserId: userId }, select: { id: true, retirementSettings: true } });
-    if (!space) throw new BadRequestException('找不到個人空間，請先登入 App 一次');
+    if (!space) throw new BadRequestException('找不到你的帳號資料，請先登入 App 一次');
     return space;
   }
 

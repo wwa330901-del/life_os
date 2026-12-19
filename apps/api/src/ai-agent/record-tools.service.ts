@@ -486,6 +486,8 @@ export class RecordToolsService {
         const account = await this.resolveAccount(spaceId, args.accountName, 'stock');
         const type = args.type === 'SELL' ? StockTransactionType.SELL : StockTransactionType.BUY;
         const backfill = args.backfill === true;
+        // 先檢查代號查不查得到、會不會賣超，免得他按了確認才失敗。
+        await this.stockTransactions.checkNewTrade(spaceId, { stockCode, type, shares, pricePerShare: price, tradeDate: date });
         const summary = `${backfill ? '補登記：' : ''}${type === StockTransactionType.BUY ? '買進' : '賣出'} ${stockCode} ${fmt(shares)} 股，成交價 ${price}，金額 ${fmt(shares * price)}，交割帳戶「${account.name}」（${date}）${backfill ? `，登記後直接${type === StockTransactionType.BUY ? '扣款' : '入帳'}` : ''}`;
         return { pending: { kind: 'stock_trade', summary, data: { type, stockCode, shares, pricePerShare: price, accountId: account.id, tradeDate: date, backfill } } };
       }
@@ -707,7 +709,7 @@ export class RecordToolsService {
 
   private async personalSpaceId(userId: string): Promise<string> {
     const space = await this.prisma.space.findUnique({ where: { ownerUserId: userId } });
-    if (!space) throw new Error('找不到個人空間，請先登入 App 一次');
+    if (!space) throw new Error('找不到你的帳號資料，請先登入 App 一次');
     return space.id;
   }
 

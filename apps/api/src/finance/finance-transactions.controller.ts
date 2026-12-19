@@ -5,6 +5,7 @@ import { CurrentUser } from '../auth/current-user.decorator';
 import type { AuthenticatedUser } from '../auth/jwt-payload';
 import { CreateFinanceTransactionDto } from './dto/create-finance-transaction.dto';
 import { UpdateFinanceTransactionDto } from './dto/update-finance-transaction.dto';
+import { monthParam } from '../common/taipei-date';
 
 @UseGuards(JwtAuthGuard)
 @Controller('spaces/:spaceId/finance/transactions')
@@ -24,9 +25,9 @@ export class FinanceTransactionsController {
   summary(
     @CurrentUser() user: AuthenticatedUser,
     @Param('spaceId') spaceId: string,
-    @Query('month') month: string,
+    @Query('month') month?: string,
   ) {
-    return this.service.monthlySummary(user.id, spaceId, month);
+    return this.service.monthlySummary(user.id, spaceId, monthParam(month));
   }
 
   @Get('trend')

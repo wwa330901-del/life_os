@@ -1,8 +1,9 @@
-import { Injectable } from '@nestjs/common';
+import { BadRequestException, Injectable } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { StocksHoldingsService } from '../stocks/stocks-holdings.service';
 import { StocksRecurringService } from '../stocks/stocks-recurring.service';
-import { computeSettlementDate } from '../stocks/stock-settlement-schedule';
+import { StocksTransactionsService } from '../stocks/stocks-transactions.service';
+import { taipeiDateKey } from '../common/taipei-date';
 import { StockTransactionType } from '../../generated/prisma/client.js';
 import { LineReplyService } from './line-reply.service';
 import { Responder, LEADING_SEPARATORS } from './line-shared';
@@ -14,6 +15,7 @@ export class LineStockCommandsService {
     private readonly prisma: PrismaService,
     private readonly stocksHoldingsService: StocksHoldingsService,
     private readonly stocksRecurringService: StocksRecurringService,
+    private readonly stockTransactions: StocksTransactionsService,
     private readonly out: LineReplyService,
   ) {}
 
@@ -24,7 +26,7 @@ export class LineStockCommandsService {
     if (!space) {
       await this.out.reply(
         replyToken,
-        '找不到你的個人空間，請先到元序 App 登入一次。',
+        '找不到你的帳號資料，請先到元序 App 登入一次。',
       );
       return;
     }
@@ -58,7 +60,7 @@ export class LineStockCommandsService {
     if (!space) {
       await this.out.reply(
         replyToken,
-        '找不到你的個人空間，請先到元序 App 登入一次。',
+        '找不到你的帳號資料，請先到元序 App 登入一次。',
       );
       return;
     }
@@ -98,7 +100,7 @@ export class LineStockCommandsService {
       where: { ownerUserId: userId },
     });
     if (!space) {
-      await respond('找不到你的個人空間，請先到元序 App 登入一次。');
+      await respond('找不到你的帳號資料，請先到元序 App 登入一次。');
       return true;
     }
     const accounts = await this.prisma.financeAccount.findMany({
@@ -124,21 +126,24 @@ export class LineStockCommandsService {
       return true;
     }
 
-    const tradeDate = new Date();
     const totalCost = parsed.shares * parsed.pricePerShare;
-    await this.prisma.stockTransaction.create({
-      data: {
-        spaceId: space.id,
+    // 走同一個服務：會檢查股票代號、賣超，也會更新持股。
+    try {
+      await this.stockTransactions.create(userId, space.id, {
         stockCode: parsed.stockCode,
         type: parsed.type,
         pricePerShare: parsed.pricePerShare,
-        totalCost,
         shares: parsed.shares,
-        tradeDate,
-        settlementDate: computeSettlementDate(tradeDate),
+        tradeDate: taipeiDateKey(new Date()),
         accountId,
-      },
-    });
+      });
+    } catch (error) {
+      if (error instanceof BadRequestException) {
+        await respond(error.message);
+        return true;
+      }
+      throw error;
+    }
 
     const account = accounts.find((a) => a.id === accountId);
     const typeLabel =
@@ -235,7 +240,7 @@ export class LineStockCommandsService {
     if (!space) {
       await this.out.reply(
         replyToken,
-        '找不到你的個人空間，請先到元序 App 登入一次。',
+        '找不到你的帳號資料，請先到元序 App 登入一次。',
       );
       return true;
     }

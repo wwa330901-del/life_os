@@ -116,6 +116,7 @@ export class CalendarEventsService {
    * alongside `sourceTodoId`). */
   async create(userId: string, spaceId: string, dto: CreateCalendarEventDto, sourceTodoId?: string) {
     await this.access.assertCalendarSpace(userId, spaceId);
+    assertEndNotBeforeStart(new Date(dto.startAt), dto.endAt ? new Date(dto.endAt) : null);
     // iCloud UID is fixed up front (not after the CalDAV PUT) so the 5-minute
     // import sync recognizes this row even if it runs mid-push.
     const id = randomUUID();
@@ -153,6 +154,12 @@ export class CalendarEventsService {
     // remote copy and forget its ids, then the push below creates it anew.
     const retargeted =
       dto.syncTarget !== undefined && dto.syncTarget !== this.push.effectiveTarget(existing);
+    // 只改開始時間：結束時間跟著平移（維持原本長度），不會變成結束比開始早。
+    let endAt: Date | null | undefined = dto.endAt !== undefined ? (dto.endAt ? new Date(dto.endAt) : null) : undefined;
+    if (dto.startAt !== undefined && dto.endAt === undefined && existing.endAt) {
+      endAt = new Date(new Date(dto.startAt).getTime() + (existing.endAt.getTime() - existing.startAt.getTime()));
+    }
+    assertEndNotBeforeStart(dto.startAt !== undefined ? new Date(dto.startAt) : existing.startAt, endAt !== undefined ? endAt : existing.endAt);
     if (retargeted) await this.push.removeRemote(existing);
 
     const event = await this.prisma.calendarEvent.update({
@@ -167,7 +174,7 @@ export class CalendarEventsService {
         }),
         ...(dto.title !== undefined && { title: dto.title }),
         ...(dto.startAt !== undefined && { startAt: new Date(dto.startAt) }),
-        ...(dto.endAt !== undefined && { endAt: dto.endAt ? new Date(dto.endAt) : null }),
+        ...(endAt !== undefined && { endAt }),
         ...(dto.allDay !== undefined && { allDay: dto.allDay }),
         ...(dto.location !== undefined && { location: dto.location }),
         ...(dto.notes !== undefined && { notes: dto.notes }),
@@ -238,6 +245,10 @@ export class CalendarEventsService {
       const currentAllDay = existingException?.allDay ?? generated.allDay;
       const currentLocation = existingException ? existingException.location : generated.location;
       const currentNotes = existingException ? existingException.notes : generated.notes;
+      assertEndNotBeforeStart(
+        dto.startAt ? new Date(dto.startAt) : currentStartAt,
+        dto.endAt !== undefined ? (dto.endAt ? new Date(dto.endAt) : null) : currentEndAt,
+      );
 
       await this.prisma.calendarEventException.upsert({
         where: { seriesId_occurrenceDate: { seriesId, occurrenceDate } },
@@ -270,6 +281,11 @@ export class CalendarEventsService {
       return this.update(userId, spaceId, seriesId, dto);
     }
 
+    const [preview] = expandSeriesOccurrences(series, [], occurrenceDateKey, dateKeyAfter(occurrenceDateKey));
+    assertEndNotBeforeStart(
+      dto.startAt ? new Date(dto.startAt) : preview.startAt,
+      dto.endAt !== undefined ? (dto.endAt ? new Date(dto.endAt) : null) : preview.endAt,
+    );
     const splitBoundaryKey = dateKeyBefore(occurrenceDateKey);
     await this.prisma.calendarEvent.update({
       where: { id: seriesId },
@@ -396,4 +412,11 @@ function dateKeyAfter(dateKey: string): string {
   const [year, month, day] = dateKey.split('-').map(Number);
   const next = new Date(Date.UTC(year, month - 1, day + 1));
   return `${next.getUTCFullYear()}-${String(next.getUTCMonth() + 1).padStart(2, '0')}-${String(next.getUTCDate()).padStart(2, '0')}`;
+}
+
+/** 結束時間不能早於開始時間（2026-12-20 實測報告第 5 項：14:00 開始、13:00 結束也照收）。 */
+export function assertEndNotBeforeStart(startAt: Date, endAt: Date | null | undefined) {
+  if (endAt && endAt.getTime() < startAt.getTime()) {
+    throw new BadRequestException('結束時間不能比開始時間早');
+  }
 }

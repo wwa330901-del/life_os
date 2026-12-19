@@ -3,6 +3,7 @@ import { Cron, CronExpression } from '@nestjs/schedule';
 import { PrismaService } from '../prisma/prisma.service';
 import { StocksAccessService } from './stocks-access.service';
 import { StocksHoldingsService } from './stocks-holdings.service';
+import { StocksPriceService } from './stocks-price.service';
 import { LineNotifierService } from '../line-notifier/line-notifier.service';
 import { dueTriggerDate, effectiveTriggerDate } from '../finance/finance-recurring-schedule';
 import { taipeiDateKey, taipeiHour } from '../common/taipei-date';
@@ -30,6 +31,7 @@ export class StocksRecurringService {
     private readonly lineNotifier: LineNotifierService,
     private readonly holdings: StocksHoldingsService,
     private readonly financeCategories: FinanceCategoriesService,
+    private readonly prices: StocksPriceService,
   ) {}
 
   async list(userId: string, spaceId: string) {
@@ -43,10 +45,12 @@ export class StocksRecurringService {
   async create(userId: string, spaceId: string, dto: CreateStockRecurringInvestmentDto) {
     await this.access.assertPersonalSpace(userId, spaceId);
     await this.assertAccount(spaceId, dto.accountId);
+    const stockCode = dto.stockCode.trim().toUpperCase();
+    await this.prices.assertStockExists(stockCode);
     return this.prisma.stockRecurringInvestment.create({
       data: {
         spaceId,
-        stockCode: dto.stockCode,
+        stockCode,
         dayOfMonth: dto.dayOfMonth,
         holidayAdjustment: dto.holidayAdjustment ?? FinanceRecurringHolidayAdjustment.NONE,
         accountId: dto.accountId,
@@ -59,10 +63,12 @@ export class StocksRecurringService {
     await this.access.assertPersonalSpace(userId, spaceId);
     await this.getOrThrow(spaceId, id);
     if (dto.accountId !== undefined) await this.assertAccount(spaceId, dto.accountId);
+    const stockCode = dto.stockCode?.trim().toUpperCase();
+    if (stockCode !== undefined) await this.prices.assertStockExists(stockCode);
     return this.prisma.stockRecurringInvestment.update({
       where: { id },
       data: {
-        ...(dto.stockCode !== undefined && { stockCode: dto.stockCode }),
+        ...(stockCode !== undefined && { stockCode }),
         ...(dto.dayOfMonth !== undefined && { dayOfMonth: dto.dayOfMonth }),
         ...(dto.holidayAdjustment !== undefined && { holidayAdjustment: dto.holidayAdjustment }),
         ...(dto.accountId !== undefined && { accountId: dto.accountId }),

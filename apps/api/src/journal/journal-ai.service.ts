@@ -1,5 +1,11 @@
 import { Injectable } from '@nestjs/common';
 import { JournalService } from './journal.service';
+import { taipeiDateKey, taipeiHour } from '../common/taipei-date';
+
+/** 半夜 0～4 點寫的日記，講的是剛過完的那天（2026-12-20 實測報告第 7 項：以前有時先問、有時直接記）。 */
+export function defaultJournalDate(now: Date): string | undefined {
+  return taipeiHour(now) < 5 ? taipeiDateKey(new Date(now.getTime() - 24 * 60 * 60 * 1000)) : undefined;
+}
 
 const MOOD_LABEL = ['', '很差', '不太好', '普通', '不錯', '很好'];
 
@@ -16,7 +22,7 @@ export const JOURNAL_TOOLS = [
         content: { type: 'string' },
         mood: { type: 'integer', minimum: 1, maximum: 5 },
         tags: { type: 'array', items: { type: 'string' } },
-        date: { type: 'string', description: 'YYYY-MM-DD，不填＝今天' },
+        date: { type: 'string', description: 'YYYY-MM-DD，不填＝今天（半夜 0～4 點不填＝前一天）' },
       },
       required: ['content'],
     },
@@ -55,7 +61,7 @@ export const JOURNAL_TOOLS = [
 export const JOURNAL_AI_GUIDE =
   '使用者在描述今天發生的事、心情、感想（不是要你做事）時，用 add_journal_entry 記成日記，回一句溫暖的話並說已經記下來；問過去的日記就 list_journal_entries。' +
   '同一天已經有日記、使用者是要補充或修改（「再補一句」「剛剛那篇改成」）→ 先 list_journal_entries 拿 id，再 update_journal_entry 把內容接上去，不要另開一篇。' +
-  '補寫以前的日記（「補昨天的日記」「10/1 的日記」）就填 date；過了午夜才寫、內容在講「今天」白天的事，問他要記在昨天還是今天。';
+  '補寫以前的日記（「補昨天的日記」「10/1 的日記」）就填 date；半夜 0～4 點寫的，date 不要填，系統會自動記在前一天（剛過完的那天），不要問他要記哪天。';
 
 @Injectable()
 export class JournalAiService {
@@ -67,9 +73,10 @@ export class JournalAiService {
     switch (name) {
       case 'add_journal_entry': {
         const mood = Number(args.mood);
+        const date = typeof args.date === 'string' && args.date ? args.date : defaultJournalDate(new Date());
         const entry = await this.journal.create(userId, {
           content: String(args.content ?? ''),
-          ...(typeof args.date === 'string' && args.date && { date: args.date }),
+          ...(date && { date }),
           ...(mood >= 1 && mood <= 5 && { mood: Math.round(mood) }),
           ...(Array.isArray(args.tags) && { tags: args.tags.map(String).slice(0, 5) }),
         });

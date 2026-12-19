@@ -31,7 +31,7 @@ export class LineLoanCommandsService {
       where: { ownerUserId: userId },
     });
     if (!space) {
-      await respond('找不到你的個人空間，請先到元序 App 登入一次。');
+      await respond('找不到你的帳號資料，請先到元序 App 登入一次。');
       return true;
     }
 
@@ -123,7 +123,7 @@ export class LineLoanCommandsService {
       where: { ownerUserId: userId },
     });
     if (!space) {
-      await this.out.reply(replyToken, '找不到你的個人空間，請先到元序 App 登入一次。');
+      await this.out.reply(replyToken, '找不到你的帳號資料，請先到元序 App 登入一次。');
       return;
     }
 
@@ -183,7 +183,7 @@ export class LineLoanCommandsService {
       where: { ownerUserId: link.userId },
     });
     if (!space) {
-      await this.out.reply(replyToken, '找不到你的個人空間，請先到元序 App 登入一次。');
+      await this.out.reply(replyToken, '找不到你的帳號資料，請先到元序 App 登入一次。');
       return;
     }
     const accounts = await this.prisma.financeAccount.findMany({
@@ -228,7 +228,7 @@ export class LineLoanCommandsService {
       where: { ownerUserId: userId },
     });
     if (!space) {
-      await respond('找不到你的個人空間，請先到元序 App 登入一次。');
+      await respond('找不到你的帳號資料，請先到元序 App 登入一次。');
       return true;
     }
 
@@ -282,7 +282,7 @@ export class LineLoanCommandsService {
       where: { ownerUserId: userId },
     });
     if (!space) {
-      await this.out.reply(replyToken, '找不到你的個人空間，請先到元序 App 登入一次。');
+      await this.out.reply(replyToken, '找不到你的帳號資料，請先到元序 App 登入一次。');
       return;
     }
 
@@ -335,7 +335,7 @@ export class LineLoanCommandsService {
       where: { ownerUserId: link.userId },
     });
     if (!space) {
-      await this.out.reply(replyToken, '找不到你的個人空間，請先到元序 App 登入一次。');
+      await this.out.reply(replyToken, '找不到你的帳號資料，請先到元序 App 登入一次。');
       return;
     }
     const accounts = await this.prisma.financeAccount.findMany({

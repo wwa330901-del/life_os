@@ -4,6 +4,7 @@ import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { CurrentUser } from '../auth/current-user.decorator';
 import type { AuthenticatedUser } from '../auth/jwt-payload';
 import { UpsertFinanceBudgetDto } from './dto/upsert-finance-budget.dto';
+import { monthParam } from '../common/taipei-date';
 
 @UseGuards(JwtAuthGuard)
 @Controller('spaces/:spaceId/finance/budgets')
@@ -19,9 +20,9 @@ export class FinanceBudgetsController {
   status(
     @CurrentUser() user: AuthenticatedUser,
     @Param('spaceId') spaceId: string,
-    @Query('month') month: string,
+    @Query('month') month?: string,
   ) {
-    return this.service.monthlyStatus(user.id, spaceId, month);
+    return this.service.monthlyStatus(user.id, spaceId, monthParam(month));
   }
 
   @Post()
