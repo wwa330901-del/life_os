@@ -5,6 +5,7 @@ import '../../../core/api_client.dart';
 import '../../../state/auth_provider.dart';
 import '../../../state/navigation_provider.dart';
 import '../../widgets/ai_memory_dialog.dart';
+import '../../widgets/ai_key_notice.dart';
 import '../../widgets/ai_settings_dialog.dart';
 
 class _ChatMessage {
@@ -122,6 +123,7 @@ class _AiAssistantScreenState extends ConsumerState<AiAssistantScreen> {
       ),
       body: Column(
         children: [
+          const AiKeyNotice(padding: EdgeInsets.fromLTRB(16, 12, 16, 0)),
           Expanded(
             child: _messages.isEmpty
                 ? const _EmptyState()

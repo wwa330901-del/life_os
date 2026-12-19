@@ -69,4 +69,18 @@ void main() {
     expect(find.text('記好了。'), findsOneWidget);
     expect(find.widgetWithText(FilledButton, '確定'), findsNothing);
   });
+
+  testWidgets('還沒貼 Claude 金鑰 → 一進 AI 問答就看到提示和「去設定」', (tester) async {
+    final backend = loggedInBackend()..on('GET /users/me/claude-key', {'hasKey': false});
+    await pumpApp(tester, backend, token: 't1');
+    await _openAi(tester);
+    expect(find.textContaining('你還沒設定 Claude 金鑰'), findsOneWidget);
+    expect(find.text('去設定'), findsOneWidget);
+  });
+
+  testWidgets('有金鑰 → 不顯示提示', (tester) async {
+    await pumpApp(tester, loggedInBackend(), token: 't1');
+    await _openAi(tester);
+    expect(find.textContaining('你還沒設定 Claude 金鑰'), findsNothing);
+  });
 }

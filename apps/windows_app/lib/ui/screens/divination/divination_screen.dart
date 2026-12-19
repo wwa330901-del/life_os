@@ -5,6 +5,7 @@ import '../../../core/api_client.dart';
 import '../../../core/models/divination.dart';
 import '../../../state/auth_provider.dart';
 import '../../../state/divination_provider.dart';
+import '../../widgets/ai_key_notice.dart';
 import '../../widgets/error_panel.dart';
 
 /// 算命（梅花易數）— 輸入一次生辰，之後打想算的事就用「現在」起卦，
@@ -57,6 +58,7 @@ class _DivinationScreenState extends ConsumerState<DivinationScreen> {
       body: ListView(
         padding: const EdgeInsets.all(24),
         children: [
+          const AiKeyNotice(padding: EdgeInsets.only(bottom: 16)),
           const _BirthCard(),
           const SizedBox(height: 16),
           Card(

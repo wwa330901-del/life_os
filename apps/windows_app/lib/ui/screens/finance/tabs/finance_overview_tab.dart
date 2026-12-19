@@ -1,6 +1,7 @@
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../../core/models/reconciliation.dart' show forgotExpenseCategoryName;
 
 import '../../../../core/api_client.dart';
 import '../../../../core/models/finance.dart';
@@ -421,9 +422,13 @@ class _ExpensePieChart extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final expenses =
-        summary.byCategory.where((c) => c.kind == FinanceTransactionType.expense).toList()
-          ..sort((a, b) => b.total.compareTo(a.total));
+    final allExpenses = summary.byCategory.where((c) => c.kind == FinanceTransactionType.expense);
+    // 平帳補記的「忘記記帳」不是真的花在某個地方，分開列、不放進圓餅圖。
+    final forgot = allExpenses
+        .where((c) => c.name == forgotExpenseCategoryName)
+        .fold<double>(0, (sum, c) => sum + c.total);
+    final expenses = allExpenses.where((c) => c.name != forgotExpenseCategoryName).toList()
+      ..sort((a, b) => b.total.compareTo(a.total));
     final total = expenses.fold<double>(0, (sum, c) => sum + c.total);
 
     return Card(
@@ -434,6 +439,8 @@ class _ExpensePieChart extends StatelessWidget {
           children: [
             Text('支出分類佔比', style: Theme.of(context).textTheme.titleMedium),
             const SizedBox(height: 16),
+            if (expenses.isEmpty) const Text('這個月只有平帳補記的支出'),
+            if (expenses.isNotEmpty)
             SizedBox(
               height: 220,
               child: Row(
@@ -492,6 +499,13 @@ class _ExpensePieChart extends StatelessWidget {
                 ],
               ),
             ),
+            if (forgot > 0) ...[
+              const SizedBox(height: 8),
+              Text(
+                '另外有平帳補記的「$forgotExpenseCategoryName」${formatAmount(forgot)}（不算在圖裡）',
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+            ],
           ],
         ),
       ),

@@ -93,6 +93,7 @@ FakeBackend loggedInBackend() => FakeBackend()
     {'id': 'sp1', 'type': 'PERSONAL', 'name': '我的空間'},
   ])
   ..on('GET /life-goals', [])
+  ..on('GET /users/me/claude-key', {'hasKey': true})
   ..on('GET /home/layout', [
     {'type': 'personalFinance', 'visible': true},
     {'type': 'todayTodos', 'visible': true},

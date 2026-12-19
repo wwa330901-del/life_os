@@ -1,6 +1,7 @@
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../../core/models/reconciliation.dart' show forgotExpenseCategoryName;
 
 import '../../../../core/models/finance_report.dart';
 import '../../../../state/finance_provider.dart';
@@ -288,8 +289,17 @@ class _CategoryBreakdownSection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // 平帳補記的「忘記記帳」不是真的花在某個地方，分開列、不放進圓餅圖。
+    final forgot = this.breakdown
+        .where((c) => c.name == forgotExpenseCategoryName)
+        .fold<double>(0, (sum, c) => sum + c.total);
+    final breakdown = this.breakdown.where((c) => c.name != forgotExpenseCategoryName).toList();
+    final realTotal = breakdown.fold<double>(0, (sum, c) => sum + c.total);
     if (breakdown.isEmpty) {
-      return const _SectionCard(title: '分類支出佔比', child: Text('這個月還沒有任何支出'));
+      return _SectionCard(
+        title: '分類支出佔比',
+        child: Text(forgot > 0 ? '這個月只有平帳補記的支出' : '這個月還沒有任何支出'),
+      );
     }
     final topNames = breakdown.take(3).map((c) => c.name).toList();
 
@@ -312,7 +322,7 @@ class _CategoryBreakdownSection extends StatelessWidget {
                           PieChartSectionData(
                             value: breakdown[i].total,
                             color: _chartPalette[i % _chartPalette.length],
-                            title: '${(breakdown[i].percentage * 100).round()}%',
+                            title: realTotal == 0 ? '' : '${(breakdown[i].total / realTotal * 100).round()}%',
                             radius: 54,
                             titleStyle: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: Colors.white),
                           ),
@@ -352,6 +362,13 @@ class _CategoryBreakdownSection extends StatelessWidget {
               ],
             ),
           ),
+          if (forgot > 0) ...[
+            const SizedBox(height: 8),
+            Text(
+              '另外有平帳補記的「$forgotExpenseCategoryName」${formatAmount(forgot)}（不算在圖裡）',
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+          ],
           if (topNames.isNotEmpty && trend.length >= 2) ...[
             const SizedBox(height: 12),
             Text('近 ${trend.length} 個月趨勢（前三大分類）', style: Theme.of(context).textTheme.bodySmall),

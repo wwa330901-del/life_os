@@ -1,6 +1,9 @@
 /// 平帳（2026-11-21）：填帳戶現在實際有多少，差額記一筆「忘記記帳」／「多出來的錢」。
 library;
 
+/// 平帳補記支出的分類名稱（跟後端 finance-reconcile.ts 一致）；圓餅圖不算它。
+const forgotExpenseCategoryName = '忘記記帳';
+
 double _num(Object? v) => (v as num?)?.toDouble() ?? 0;
 
 class ReconcilePreview {

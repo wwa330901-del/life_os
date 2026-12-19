@@ -7,6 +7,7 @@ import '../../../state/auth_provider.dart';
 import '../../../state/finance_provider.dart';
 import '../../../state/trip_provider.dart';
 import '../finance/widgets/finance_format.dart';
+import '../../widgets/ai_key_notice.dart';
 import '../../widgets/error_panel.dart';
 
 String _md(String date) => '${int.parse(date.substring(5, 7))}/${int.parse(date.substring(8))}';
@@ -43,7 +44,11 @@ class _TripsScreenState extends ConsumerState<TripsScreen> {
         icon: const Icon(Icons.auto_awesome),
         label: const Text('規劃旅行'),
       ),
-      body: async.when(
+      body: Column(
+        children: [
+          const AiKeyNotice(padding: EdgeInsets.fromLTRB(16, 12, 16, 0)),
+          Expanded(
+            child: async.when(
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (e, _) => ErrorPanel(error: e, onRetry: () => ref.invalidate(tripsProvider)),
         data: (trips) {
@@ -85,6 +90,9 @@ class _TripsScreenState extends ConsumerState<TripsScreen> {
             ],
           );
         },
+      ),
+          ),
+        ],
       ),
     );
   }
