@@ -8,6 +8,7 @@ import '../../../../state/auth_provider.dart';
 import '../../../../state/finance_provider.dart';
 import '../widgets/finance_format.dart';
 import '../widgets/finance_month_selector.dart';
+import '../widgets/receipt_picker.dart';
 import '../../../widgets/error_panel.dart';
 
 class FinanceTransactionsTab extends ConsumerStatefulWidget {
@@ -195,7 +196,17 @@ class _FinanceTransactionsTabState extends ConsumerState<FinanceTransactionsTab>
   ) async {
     final result = await showDialog<_TransactionEditorResult>(
       context: context,
-      builder: (_) => _TransactionEditorDialog(accounts: accounts, categories: categories, existing: existing),
+      builder: (_) => _TransactionEditorDialog(
+        accounts: accounts,
+        categories: categories,
+        existing: existing,
+        // 新增時可以拍收據自動填（2026-12-20）。
+        readReceipt: existing == null
+            ? (image) => ref
+                  .read(apiClientProvider)
+                  .readReceipt(spaceId: widget.spaceId, imageBase64: image.base64, mimeType: image.mimeType)
+            : null,
+      ),
     );
     if (result == null || !context.mounted) return;
 
@@ -295,11 +306,12 @@ class _TransactionEditorResult {
 }
 
 class _TransactionEditorDialog extends StatefulWidget {
-  const _TransactionEditorDialog({required this.accounts, required this.categories, this.existing});
+  const _TransactionEditorDialog({required this.accounts, required this.categories, this.existing, this.readReceipt});
 
   final List<FinanceAccount> accounts;
   final List<FinanceCategory> categories;
   final FinanceTransaction? existing;
+  final Future<ReceiptAnalysis> Function(ReceiptImage image)? readReceipt;
 
   @override
   State<_TransactionEditorDialog> createState() => _TransactionEditorDialogState();
@@ -316,6 +328,55 @@ class _TransactionEditorDialogState extends State<_TransactionEditorDialog> {
     text: widget.existing == null ? '' : widget.existing!.amount.toStringAsFixed(0),
   );
   late final _noteController = TextEditingController(text: widget.existing?.note ?? '');
+  bool _readingReceipt = false;
+  String? _receiptMessage;
+  bool _receiptFailed = false;
+
+  /// 拍收據：讀出金額、日期、分類、備註填進來，帳戶照收據上的付款方式先選好，使用者確認後按儲存。
+  Future<void> _fromReceipt() async {
+    final read = widget.readReceipt;
+    if (read == null) return;
+    final image = await pickReceiptImage(context);
+    if (image == null || !mounted) return;
+    setState(() {
+      _readingReceipt = true;
+      _receiptMessage = null;
+    });
+    try {
+      final r = await read(image);
+      if (!mounted) return;
+      setState(() {
+        _type = FinanceTransactionType.expense;
+        _amountController.text = r.amount.toStringAsFixed(0);
+        _amountError = null;
+        _date = r.date;
+        _categoryId = _categoriesForType.any((c) => c.id == r.categoryId) ? r.categoryId : null;
+        if (r.note != null) _noteController.text = r.note!;
+        final preferred = _preferredAccountType(r.paymentMethod);
+        final match = preferred == null ? null : widget.accounts.where((a) => a.type == preferred).firstOrNull;
+        if (match != null) _accountId = match.id;
+        _receiptFailed = false;
+        _receiptMessage = '已從收據填好，確認帳戶後按「儲存」';
+      });
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _receiptFailed = true;
+        _receiptMessage = e.message;
+      });
+    } finally {
+      if (mounted) setState(() => _readingReceipt = false);
+    }
+  }
+
+  FinanceAccountType? _preferredAccountType(String? paymentMethod) {
+    if (paymentMethod == null) return null;
+    if (RegExp('信用卡|刷卡|visa|master|jcb', caseSensitive: false).hasMatch(paymentMethod)) {
+      return FinanceAccountType.creditCard;
+    }
+    if (paymentMethod.contains('現金')) return FinanceAccountType.cash;
+    return null;
+  }
 
   @override
   void dispose() {
@@ -388,6 +449,29 @@ class _TransactionEditorDialogState extends State<_TransactionEditorDialog> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              if (widget.readReceipt != null) ...[
+                OutlinedButton.icon(
+                  onPressed: _readingReceipt ? null : _fromReceipt,
+                  icon: _readingReceipt
+                      ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
+                      : const Icon(Icons.receipt_long_outlined),
+                  label: Text(_readingReceipt ? '讀收據中…' : '拍收據／發票自動填'),
+                ),
+                if (_receiptMessage != null)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 6),
+                    child: Text(
+                      _receiptMessage!,
+                      style: TextStyle(
+                        fontSize: 13,
+                        color: _receiptFailed
+                            ? Theme.of(context).colorScheme.error
+                            : Theme.of(context).colorScheme.primary,
+                      ),
+                    ),
+                  ),
+                const SizedBox(height: 12),
+              ],
               SegmentedButton<FinanceTransactionType>(
                 segments: const [
                   ButtonSegment(value: FinanceTransactionType.expense, label: Text('支出')),

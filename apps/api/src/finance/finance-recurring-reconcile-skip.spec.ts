@@ -11,6 +11,7 @@ describe('定期交易補跑遇到平帳', () => {
     dayOfMonth: 5,
     holidayAdjustment: 'NONE',
     active: true,
+    requireConfirm: false,
     accountId: 'a1',
     toAccountId: null,
     categoryId: null,
@@ -21,12 +22,12 @@ describe('定期交易補跑遇到平帳', () => {
     category: null,
   };
 
-  function setup(reconciliation: unknown) {
+  function setup(reconciliation: unknown, requireConfirm = false) {
     const created: unknown[] = [];
     const messages: string[] = [];
     const prisma = {
       financeRecurringTransaction: {
-        findMany: jest.fn().mockResolvedValue([recurring]),
+        findMany: jest.fn().mockResolvedValue([{ ...recurring, requireConfirm }]),
         updateMany: jest.fn().mockResolvedValue({ count: 1 }),
         update: jest.fn().mockResolvedValue({}),
       },
@@ -35,14 +36,16 @@ describe('定期交易補跑遇到平帳', () => {
     };
     const line = { notifyBySpace: jest.fn((_s: string, m: string) => (messages.push(m), Promise.resolve())) };
     const accounts = { balanceOf: jest.fn().mockResolvedValue(1000) };
+    const confirmations = { open: jest.fn().mockResolvedValue(undefined), askAgainDue: jest.fn().mockResolvedValue(undefined) };
     const service = new FinanceRecurringTransactionsService(
       prisma as never,
       {} as never,
       {} as never,
       line as never,
       accounts as never,
+      confirmations as never,
     );
-    return { service, prisma, created, messages };
+    return { service, prisma, created, messages, confirmations };
   }
 
   beforeEach(() => {
@@ -71,5 +74,13 @@ describe('定期交易補跑遇到平帳', () => {
     await service.processDueRecurringTransactions();
     expect(created).toHaveLength(1);
     expect((created[0] as { date: Date }).date.toISOString().slice(0, 10)).toBe('2026-11-05');
+  });
+
+  it('要先確認的（2026-12-20）：不直接記帳，改成建待確認問使用者', async () => {
+    const { service, created, confirmations } = setup(null, true);
+    await service.processDueRecurringTransactions();
+    expect(created).toHaveLength(0);
+    expect(confirmations.open).toHaveBeenCalledWith(expect.objectContaining({ id: 'r1' }), new Date('2026-11-05T00:00:00Z'), '2026-11-27');
+    expect(confirmations.askAgainDue).toHaveBeenCalledWith('2026-11-27');
   });
 });

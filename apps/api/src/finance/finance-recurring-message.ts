@@ -11,6 +11,8 @@ export interface RecurringRecordedInfo {
   date: Date;
   /** 記完之後帳戶的餘額；查不到就不顯示那行。 */
   balance?: number | null;
+  /** 第一行；預設「定期交易已自動記帳」。 */
+  header?: string;
 }
 
 const money = (n: number) => Math.round(n).toLocaleString('en-US');
@@ -20,7 +22,7 @@ export function recurringRecordedMessage(info: RecurringRecordedInfo): string {
   const sign = info.type === 'INCOME' ? '+' : info.type === 'EXPENSE' ? '−' : '';
   const where =
     info.type === 'TRANSFER' ? `${info.accountName} → ${info.toAccountName ?? ''}` : info.accountName;
-  const lines = ['🔁 定期交易已自動記帳', `${info.label} ${sign}${money(info.amount)}（${where}，${day}）`];
+  const lines = [info.header ?? '🔁 定期交易已自動記帳', `${info.label} ${sign}${money(info.amount)}（${where}，${day}）`];
   if (info.balance != null) lines.push(`${info.accountName}現在：${money(info.balance)}`);
   return lines.join('\n');
 }

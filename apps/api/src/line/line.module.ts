@@ -23,7 +23,6 @@ import { LineKnowledgeService } from './line-knowledge.service';
 import { LineAiService } from './line-ai.service';
 import { LineNotifierModule } from '../line-notifier/line-notifier.module';
 import { VoiceTranscriberService } from './voice-transcriber.service';
-import { ReceiptReaderService } from './receipt-reader.service';
 import { AiAgentModule } from '../ai-agent/ai-agent.module';
 import { LifeReviewModule } from '../life-review/life-review.module';
 import { FinanceReportModule } from '../finance/finance-report.module';
@@ -60,7 +59,7 @@ import { AdminModule } from '../admin/admin.module';
     LineStockCommandsService,
     LineKnowledgeService,
     LineAiService,
-    VoiceTranscriberService, ReceiptReaderService,
+    VoiceTranscriberService,
   ],
 })
 export class LineModule {}

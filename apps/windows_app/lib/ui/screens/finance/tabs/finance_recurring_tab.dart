@@ -8,9 +8,9 @@ import '../../../../state/finance_provider.dart';
 import '../widgets/finance_format.dart';
 import '../../../widgets/error_panel.dart';
 
-/// "每月第 N 天做一次某件事" — 信用卡費/房租/訂閱這類會重複發生的交易。有填金額
-/// 的（房租、訂閱這種固定金額）到期會自動記一筆＋傳 LINE 通知；沒填金額的（信用
-/// 卡費這種每月數字不固定的）到期只傳 LINE 提醒，交易本身還是要使用者自己記。
+/// "每月第 N 天做一次某件事" — 信用卡費/房租/訂閱這類會重複發生的交易。
+/// 2026-12-20 起預設「先確認再記帳」：到了扣款日 LINE 和這頁上方都會問「扣款了嗎」，
+/// 按「已扣款」才記，沒確認每天再問。關掉確認的照舊：有填金額到期自動記，沒填只提醒。
 class FinanceRecurringTab extends ConsumerWidget {
   const FinanceRecurringTab({super.key, required this.spaceId});
 
@@ -19,6 +19,7 @@ class FinanceRecurringTab extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final recurringAsync = ref.watch(financeRecurringTransactionsProvider(spaceId));
+    final pending = ref.watch(financeRecurringPendingProvider(spaceId)).value ?? const <FinanceRecurringPending>[];
     final accountsAsync = ref.watch(financeAccountsProvider(spaceId));
     final categoriesAsync = ref.watch(financeCategoriesProvider(spaceId));
 
@@ -50,10 +51,11 @@ class FinanceRecurringTab extends ConsumerWidget {
                 }
                 return ListView.separated(
                   padding: const EdgeInsets.fromLTRB(16, 16, 16, 96),
-                  itemCount: items.length,
+                  itemCount: pending.length + items.length,
                   separatorBuilder: (_, _) => const SizedBox(height: 8),
                   itemBuilder: (context, index) {
-                    final r = items[index];
+                    if (index < pending.length) return _pendingCard(context, ref, pending[index]);
+                    final r = items[index - pending.length];
                     return Card(
                       child: ListTile(
                         leading: Icon(_iconFor(r.type), color: r.active ? null : Theme.of(context).disabledColor),
@@ -64,9 +66,10 @@ class FinanceRecurringTab extends ConsumerWidget {
                         subtitle: Text(
                           '每月 ${r.dayOfMonth} 日'
                           '${r.holidayAdjustment == FinanceRecurringHolidayAdjustment.none ? '' : '（遇假日${r.holidayAdjustment.label}）'}'
-                          '${r.amount == null ? '（金額不固定，到期只提醒）' : '（自動記帳 ${formatAmount(r.amount!)}）'}'
+                          '${_modeText(r)}'
                           '${!r.active ? ' · 已停用' : ''}'
-                          '${r.active && r.firedThisMonth && r.thisMonthDate != null ? '\n✓ ${r.thisMonthDate!.month}/${r.thisMonthDate!.day} ${r.amount == null ? '已提醒' : '已自動記帳'}' : ''}'
+                          '${r.active && r.pendingConfirm ? '\n⏳ 這期還沒確認' : ''}'
+                          '${r.active && !r.pendingConfirm && r.firedThisMonth && r.thisMonthDate != null ? '\n✓ ${r.thisMonthDate!.month}/${r.thisMonthDate!.day} ${_firedText(r)}' : ''}'
                           '${r.active && r.nextDate != null ? '${r.firedThisMonth ? '・' : '\n'}下次 ${r.nextDate!.month}/${r.nextDate!.day}' : ''}',
                         ),
                         trailing: Row(
@@ -97,6 +100,93 @@ class FinanceRecurringTab extends ConsumerWidget {
               error: (error, _) => ErrorPanel(error: error, onRetry: () => ref.invalidate(financeRecurringTransactionsProvider(spaceId))),
             ),
     );
+  }
+
+  String _modeText(FinanceRecurringTransaction r) {
+    if (r.requireConfirm) {
+      return r.amount == null ? '（金額不固定，到期問你金額）' : '（確認後記帳 ${formatAmount(r.amount!)}）';
+    }
+    return r.amount == null ? '（金額不固定，到期只提醒）' : '（自動記帳 ${formatAmount(r.amount!)}）';
+  }
+
+  String _firedText(FinanceRecurringTransaction r) {
+    if (r.requireConfirm) return '已處理';
+    return r.amount == null ? '已提醒' : '已自動記帳';
+  }
+
+  /// 「待確認」卡片：已扣款／金額不一樣／這期沒有。
+  Widget _pendingCard(BuildContext context, WidgetRef ref, FinanceRecurringPending p) {
+    final scheme = Theme.of(context).colorScheme;
+    final where = p.type == FinanceTransactionType.transfer ? '${p.accountName} → ${p.toAccountName ?? ''}' : p.accountName;
+    return Card(
+      color: scheme.tertiaryContainer,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              '⏳ 待確認：${p.label}${p.amount == null ? '' : ' ${formatAmount(p.amount!)}'}',
+              style: Theme.of(context).textTheme.titleSmall?.copyWith(color: scheme.onTertiaryContainer),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              '$where・${p.dueDate.month}/${p.dueDate.day}　${p.verb}了嗎？確認有${p.verb}再按，才會記帳。',
+              style: TextStyle(color: scheme.onTertiaryContainer),
+            ),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              runSpacing: 4,
+              children: [
+                if (p.amount != null)
+                  FilledButton(onPressed: () => _confirmPending(context, ref, p, null), child: Text('已${p.verb}')),
+                if (p.amount != null)
+                  OutlinedButton(onPressed: () => _confirmPendingWithAmount(context, ref, p), child: const Text('金額不一樣'))
+                else
+                  FilledButton(onPressed: () => _confirmPendingWithAmount(context, ref, p), child: Text('已${p.verb}，輸入金額')),
+                TextButton(onPressed: () => _skipPending(context, ref, p), child: const Text('這期沒有')),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _invalidateAfterRecord(WidgetRef ref) {
+    ref
+      ..invalidate(financeRecurringPendingProvider(spaceId))
+      ..invalidate(financeRecurringTransactionsProvider(spaceId))
+      ..invalidate(financeAccountsProvider(spaceId))
+      ..invalidate(financeTransactionsProvider)
+      ..invalidate(financeSummaryProvider);
+  }
+
+  Future<void> _confirmPending(BuildContext context, WidgetRef ref, FinanceRecurringPending p, double? amount) async {
+    try {
+      final message = await ref.read(apiClientProvider).confirmFinanceRecurringPending(spaceId: spaceId, id: p.id, amount: amount);
+      _invalidateAfterRecord(ref);
+      if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+    } on ApiException catch (e) {
+      if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(errorSnackBar(e));
+    }
+  }
+
+  Future<void> _confirmPendingWithAmount(BuildContext context, WidgetRef ref, FinanceRecurringPending p) async {
+    final amount = await showDialog<double>(context: context, builder: (_) => _PendingAmountDialog(pending: p));
+    if (amount == null || !context.mounted) return;
+    await _confirmPending(context, ref, p, amount);
+  }
+
+  Future<void> _skipPending(BuildContext context, WidgetRef ref, FinanceRecurringPending p) async {
+    try {
+      final message = await ref.read(apiClientProvider).skipFinanceRecurringPending(spaceId: spaceId, id: p.id);
+      _invalidateAfterRecord(ref);
+      if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+    } on ApiException catch (e) {
+      if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(errorSnackBar(e));
+    }
   }
 
   // 定期交易 can only ever be 收入/支出/轉帳 (借貸/代墊 aren't recurring-entry
@@ -196,6 +286,7 @@ class FinanceRecurringTab extends ConsumerWidget {
           dayOfMonth: result.dayOfMonth,
           holidayAdjustment: result.holidayAdjustment,
           note: result.note,
+          requireConfirm: result.requireConfirm,
         );
       } else {
         await api.updateFinanceRecurringTransaction(
@@ -210,6 +301,7 @@ class FinanceRecurringTab extends ConsumerWidget {
           dayOfMonth: result.dayOfMonth,
           holidayAdjustment: result.holidayAdjustment,
           note: result.note ?? '',
+          requireConfirm: result.requireConfirm,
         );
       }
       _invalidate(ref);
@@ -218,6 +310,55 @@ class FinanceRecurringTab extends ConsumerWidget {
         ScaffoldMessenger.of(context).showSnackBar(errorSnackBar(e));
       }
     }
+  }
+}
+
+/// 待確認「金額不一樣」：輸入這期實際金額。
+class _PendingAmountDialog extends StatefulWidget {
+  const _PendingAmountDialog({required this.pending});
+
+  final FinanceRecurringPending pending;
+
+  @override
+  State<_PendingAmountDialog> createState() => _PendingAmountDialogState();
+}
+
+class _PendingAmountDialogState extends State<_PendingAmountDialog> {
+  late final _controller = TextEditingController(text: widget.pending.amount?.toStringAsFixed(0) ?? '');
+  String? _error;
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _submit() {
+    final value = double.tryParse(_controller.text.trim().replaceAll(',', ''));
+    if (value == null || value <= 0) {
+      setState(() => _error = '金額只能打數字，而且要大於 0');
+      return;
+    }
+    Navigator.of(context).pop(value);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = widget.pending;
+    return AlertDialog(
+      title: Text('實際${p.verb}金額'),
+      content: TextField(
+        controller: _controller,
+        autofocus: true,
+        keyboardType: const TextInputType.numberWithOptions(decimal: true),
+        decoration: InputDecoration(labelText: '${p.label} 這期的金額', errorText: _error),
+        onSubmitted: (_) => _submit(),
+      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('取消')),
+        FilledButton(onPressed: _submit, child: const Text('記帳')),
+      ],
+    );
   }
 }
 
@@ -231,6 +372,7 @@ class _RecurringEditorResult {
     required this.dayOfMonth,
     required this.holidayAdjustment,
     required this.note,
+    required this.requireConfirm,
   });
 
   final FinanceTransactionType type;
@@ -241,6 +383,7 @@ class _RecurringEditorResult {
   final int dayOfMonth;
   final FinanceRecurringHolidayAdjustment holidayAdjustment;
   final String? note;
+  final bool requireConfirm;
 }
 
 class _RecurringEditorDialog extends StatefulWidget {
@@ -266,6 +409,7 @@ class _RecurringEditorDialogState extends State<_RecurringEditorDialog> {
   late FinanceRecurringHolidayAdjustment _holidayAdjustment =
       widget.existing?.holidayAdjustment ?? FinanceRecurringHolidayAdjustment.none;
   late final _noteController = TextEditingController(text: widget.existing?.note ?? '');
+  late bool _requireConfirm = widget.existing?.requireConfirm ?? true;
 
   /// existing.dayOfMonth is just a 1-31 number (no month attached) — pin it
   /// to the current year/month so the date picker has something concrete to
@@ -325,6 +469,7 @@ class _RecurringEditorDialogState extends State<_RecurringEditorDialog> {
         dayOfMonth: _pickedDate.day,
         holidayAdjustment: _holidayAdjustment,
         note: _noteController.text.trim().isEmpty ? null : _noteController.text.trim(),
+        requireConfirm: _requireConfirm,
       ),
     );
   }
@@ -381,7 +526,7 @@ class _RecurringEditorDialogState extends State<_RecurringEditorDialog> {
                 keyboardType: const TextInputType.numberWithOptions(decimal: true),
                 decoration: const InputDecoration(
                   labelText: '金額（選填）',
-                  helperText: '有填：到期自動記這筆＋LINE通知；不填：到期只傳LINE提醒，自己去記',
+                  helperText: '不填＝每期金額不一樣（例如水電費）',
                 ),
               ),
               const SizedBox(height: 12),
@@ -421,6 +566,18 @@ class _RecurringEditorDialogState extends State<_RecurringEditorDialog> {
               TextField(
                 controller: _noteController,
                 decoration: const InputDecoration(labelText: '名稱／備註（選填，例如「信用卡費」）'),
+              ),
+              const SizedBox(height: 8),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                value: _requireConfirm,
+                onChanged: (value) => setState(() => _requireConfirm = value),
+                title: const Text('扣款前先問我確認'),
+                subtitle: Text(
+                  _requireConfirm
+                      ? '到了扣款日 LINE 會問你，按「已扣款」才記帳；沒確認每天再問'
+                      : '到了扣款日直接記帳（沒填金額就只提醒）',
+                ),
               ),
             ],
           ),

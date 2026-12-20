@@ -15,6 +15,7 @@ import { taipeiDateKey, taipeiHour } from '../common/taipei-date';
 import { CreateFinanceRecurringTransactionDto } from './dto/create-finance-recurring-transaction.dto';
 import { UpdateFinanceRecurringTransactionDto } from './dto/update-finance-recurring-transaction.dto';
 import { assertAmountInRange } from './amount-limit';
+import { FinanceRecurringConfirmService, findReconciliationOnOrAfter } from './finance-recurring-confirm.service';
 
 /** 扣款日／平帳日都是 UTC 午夜存的日期，顯示成「11/5」。 */
 function dayLabel(date: Date): string {
@@ -30,6 +31,8 @@ type RecurringWithRelations = {
   accountId: string;
   toAccountId: string | null;
   categoryId: string | null;
+  active: boolean;
+  requireConfirm: boolean;
   holidayAdjustment: FinanceRecurringHolidayAdjustment;
   account: { name: string };
   toAccount: { name: string } | null;
@@ -46,6 +49,7 @@ export class FinanceRecurringTransactionsService {
     private readonly transactions: FinanceTransactionsService,
     private readonly lineNotifier: LineNotifierService,
     private readonly accounts: FinanceAccountsService,
+    private readonly confirmations: FinanceRecurringConfirmService,
   ) {}
 
   /** 每一筆都附上這個月有沒有記了、下次哪天（firedThisMonth / thisMonthDate / nextDate）。 */
@@ -54,8 +58,9 @@ export class FinanceRecurringTransactionsService {
     const rows = await this.prisma.financeRecurringTransaction.findMany({
       where: { spaceId },
       orderBy: { dayOfMonth: 'asc' },
+      include: { pendings: { where: { status: 'PENDING' }, select: { id: true } } },
     });
-    return rows.map((r) => ({ ...r, ...this.monthStatus(r) }));
+    return rows.map(({ pendings, ...r }) => ({ ...r, ...this.monthStatus(r), pendingConfirm: pendings.length > 0 }));
   }
 
   /** 首頁「每月固定的」小工具用：狀態＋顯示用的名稱和帳戶。 */
@@ -63,10 +68,12 @@ export class FinanceRecurringTransactionsService {
     const rows = await this.prisma.financeRecurringTransaction.findMany({
       where: { spaceId, active: true },
       orderBy: { dayOfMonth: 'asc' },
-      include: { account: true, toAccount: true, category: true },
+      include: { account: true, toAccount: true, category: true, pendings: { where: { status: 'PENDING' }, select: { id: true } } },
     });
     return rows.map((r) => ({
       id: r.id,
+      pendingConfirm: r.pendings.length > 0,
+      requireConfirm: r.requireConfirm,
       label: r.note ?? this.describe(r),
       type: r.type,
       amount: r.amount,
@@ -96,6 +103,7 @@ export class FinanceRecurringTransactionsService {
         dayOfMonth: dto.dayOfMonth,
         holidayAdjustment: dto.holidayAdjustment ?? FinanceRecurringHolidayAdjustment.NONE,
         note: dto.note,
+        requireConfirm: dto.requireConfirm ?? true,
       },
     });
   }
@@ -123,6 +131,7 @@ export class FinanceRecurringTransactionsService {
         ...(dto.holidayAdjustment !== undefined && { holidayAdjustment: dto.holidayAdjustment }),
         ...(dto.note !== undefined && { note: dto.note }),
         ...(dto.active !== undefined && { active: dto.active }),
+        ...(dto.requireConfirm !== undefined && { requireConfirm: dto.requireConfirm }),
       },
     });
   }
@@ -205,7 +214,8 @@ export class FinanceRecurringTransactionsService {
             .catch((error) => this.logger.error(`定期交易 ${r.id} 略過補記但 LINE 通知失敗`, error));
           continue;
         }
-        await this.fire(r, triggerDate);
+        if (r.requireConfirm) await this.confirmations.open(r, triggerDate, todayKey);
+        else await this.fire(r, triggerDate);
       } catch (error) {
         this.logger.error(`定期交易 ${r.id} 處理失敗`, error);
         await this.prisma.financeRecurringTransaction
@@ -213,20 +223,14 @@ export class FinanceRecurringTransactionsService {
           .catch(() => undefined);
       }
     }
+
+    // 要確認的：還沒按「已扣款」的，每天早上再問一次。
+    await this.confirmations.askAgainDue(todayKey).catch((error) => this.logger.error('定期交易待確認再問失敗', error));
   }
 
   /** 這筆定期交易動到的帳戶（轉帳的話兩邊都算），在扣款日當天或之後有沒有平帳紀錄。 */
-  private async reconciledOnOrAfter(
-    r: RecurringWithRelations,
-    triggerDate: Date,
-  ): Promise<{ date: Date; accountName: string } | null> {
-    const accountIds = [r.accountId, ...(r.toAccountId ? [r.toAccountId] : [])];
-    const found = await this.prisma.financeReconciliation.findFirst({
-      where: { spaceId: r.spaceId, accountId: { in: accountIds }, date: { gte: triggerDate } },
-      include: { account: true },
-      orderBy: { date: 'asc' },
-    });
-    return found ? { date: found.date, accountName: found.account.name } : null;
+  private reconciledOnOrAfter(r: RecurringWithRelations, triggerDate: Date) {
+    return findReconciliationOnOrAfter(this.prisma, r.spaceId, [r.accountId, ...(r.toAccountId ? [r.toAccountId] : [])], triggerDate);
   }
 
   private async fire(r: RecurringWithRelations, triggerDate: Date) {

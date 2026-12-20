@@ -53,6 +53,7 @@ dependencies:
   sentry: ^9.0.0
   table_calendar: ^3.1.2
   google_fonts: ^8.2.1
+  image_picker: ^1.2.4
 
 dev_dependencies:
   flutter_test:

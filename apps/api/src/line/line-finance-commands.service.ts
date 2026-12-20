@@ -1,4 +1,7 @@
-import { Injectable } from '@nestjs/common';
+import { HttpException, Injectable } from '@nestjs/common';
+import type { LineAccountLink } from '../../generated/prisma/client.js';
+import { FinanceRecurringConfirmService } from '../finance/finance-recurring-confirm.service';
+import { parseAmountReply, parseRecurringPostback } from '../finance/finance-recurring-confirm';
 import { PrismaService } from '../prisma/prisma.service';
 import { FinanceAccountsService } from '../finance/finance-accounts.service';
 import { FinanceTransactionsService } from '../finance/finance-transactions.service';
@@ -17,6 +20,7 @@ export class LineFinanceCommandsService {
     private readonly financeTransactionsService: FinanceTransactionsService,
     private readonly financeBudgetsService: FinanceBudgetsService,
     private readonly out: LineReplyService,
+    private readonly recurringConfirm: FinanceRecurringConfirmService,
   ) {}
 
   async sendFinanceHelp(userId: string, replyToken: string) {
@@ -460,6 +464,57 @@ export class LineFinanceCommandsService {
     }
 
     await this.out.reply(replyToken, lines.join('\n'));
+  }
+
+  // --- 定期交易確認（2026-12-20）---
+
+  private async ownSpaceId(userId: string): Promise<string | null> {
+    return (await this.prisma.space.findUnique({ where: { ownerUserId: userId } }))?.id ?? null;
+  }
+
+  /** 「已扣款」「金額不一樣」「還沒」「這期沒有」按鈕。 */
+  async handleRecurringPostback(link: LineAccountLink, data: string, replyToken: string): Promise<void> {
+    const parsed = parseRecurringPostback(data);
+    const spaceId = parsed ? await this.ownSpaceId(link.userId) : null;
+    if (!parsed || !spaceId) return;
+    try {
+      const { action, pendingId } = parsed;
+      let message: string;
+      if (action === 'paid') message = (await this.recurringConfirm.confirm(spaceId, pendingId)).message;
+      else if (action === 'diff') message = await this.recurringConfirm.startAmountEntry(spaceId, pendingId);
+      else if (action === 'later') message = await this.recurringConfirm.later(spaceId, pendingId);
+      else message = await this.recurringConfirm.skip(spaceId, pendingId);
+      await this.out.reply(replyToken, message);
+    } catch (error) {
+      if (error instanceof HttpException && error.getStatus() < 500) {
+        await this.out.reply(replyToken, error.message);
+        return;
+      }
+      throw error;
+    }
+  }
+
+  /** 按了「金額不一樣」30 分鐘內打的金額。不是金額（或打「取消」）就不等了，回 false 讓那句話照一般訊息處理。 */
+  async tryResolveRecurringAmount(link: LineAccountLink, text: string, replyToken: string): Promise<boolean> {
+    const spaceId = await this.ownSpaceId(link.userId);
+    const pending = spaceId ? await this.recurringConfirm.awaitingAmount(spaceId) : null;
+    if (!spaceId || !pending) return false;
+    if (text === '取消') {
+      await this.out.reply(replyToken, await this.recurringConfirm.later(spaceId, pending.id));
+      return true;
+    }
+    const amount = parseAmountReply(text);
+    if (amount == null) {
+      await this.recurringConfirm.clearAwaiting(pending.id);
+      return false;
+    }
+    try {
+      await this.out.reply(replyToken, (await this.recurringConfirm.confirm(spaceId, pending.id, amount)).message);
+    } catch (error) {
+      if (!(error instanceof HttpException && error.getStatus() < 500)) throw error;
+      await this.out.reply(replyToken, `${error.message}，請再打一次金額，或打「取消」。`);
+    }
+    return true;
   }
 
   // --- 股票投資 ---

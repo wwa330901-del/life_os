@@ -74,6 +74,11 @@ final financeBudgetStatusProvider = FutureProvider.autoDispose
           .financeBudgetStatus(spaceId: query.spaceId, month: query.month);
     });
 
+final financeRecurringPendingProvider = FutureProvider.autoDispose
+    .family<List<FinanceRecurringPending>, String>((ref, spaceId) {
+      return ref.read(apiClientProvider).listFinanceRecurringPending(spaceId);
+    });
+
 final financeRecurringTransactionsProvider = FutureProvider.autoDispose
     .family<List<FinanceRecurringTransaction>, String>((ref, spaceId) {
       return ref.read(apiClientProvider).listFinanceRecurringTransactions(spaceId);

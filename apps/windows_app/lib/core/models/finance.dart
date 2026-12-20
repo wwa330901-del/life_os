@@ -331,6 +331,8 @@ class FinanceRecurringTransaction {
     this.firedThisMonth = false,
     this.thisMonthDate,
     this.nextDate,
+    this.requireConfirm = true,
+    this.pendingConfirm = false,
   });
 
   final String id;
@@ -349,6 +351,12 @@ class FinanceRecurringTransaction {
   final DateTime? thisMonthDate;
   final DateTime? nextDate;
 
+  /// 到了扣款日先問「扣款了嗎」，按「已扣款」才記帳（2026-12-20，預設開）。
+  final bool requireConfirm;
+
+  /// 有一期到了還沒確認。
+  final bool pendingConfirm;
+
   factory FinanceRecurringTransaction.fromJson(Map<String, dynamic> json) => FinanceRecurringTransaction(
     id: json['id'] as String,
     type: FinanceTransactionTypeJson.fromJson(json['type'] as String),
@@ -363,6 +371,73 @@ class FinanceRecurringTransaction {
     firedThisMonth: json['firedThisMonth'] as bool? ?? false,
     thisMonthDate: json['thisMonthDate'] == null ? null : DateTime.parse(json['thisMonthDate'] as String),
     nextDate: json['nextDate'] == null ? null : DateTime.parse(json['nextDate'] as String),
+    requireConfirm: json['requireConfirm'] as bool? ?? true,
+    pendingConfirm: json['pendingConfirm'] as bool? ?? false,
+  );
+}
+
+/// 定期交易到了扣款日、還沒按「已扣款」的那一期（2026-12-20）。
+class FinanceRecurringPending {
+  const FinanceRecurringPending({
+    required this.id,
+    required this.label,
+    required this.type,
+    required this.amount,
+    required this.accountName,
+    required this.toAccountName,
+    required this.dueDate,
+  });
+
+  final String id;
+  final String label;
+  final FinanceTransactionType type;
+
+  /// null＝每期金額不一樣，確認時要輸入。
+  final double? amount;
+  final String accountName;
+  final String? toAccountName;
+  final DateTime dueDate;
+
+  /// 「扣款」「入帳」「轉帳」。
+  String get verb => switch (type) {
+    FinanceTransactionType.income => '入帳',
+    FinanceTransactionType.transfer => '轉帳',
+    _ => '扣款',
+  };
+
+  factory FinanceRecurringPending.fromJson(Map<String, dynamic> json) => FinanceRecurringPending(
+    id: json['id'] as String,
+    label: json['label'] as String,
+    type: FinanceTransactionTypeJson.fromJson(json['type'] as String),
+    amount: (json['amount'] as num?)?.toDouble(),
+    accountName: json['accountName'] as String,
+    toAccountName: json['toAccountName'] as String?,
+    dueDate: DateTime.parse(json['dueDate'] as String),
+  );
+}
+
+/// 拍收據讀出來的內容（2026-12-20），填進記帳表單。
+class ReceiptAnalysis {
+  const ReceiptAnalysis({
+    required this.amount,
+    required this.date,
+    required this.categoryId,
+    required this.note,
+    required this.paymentMethod,
+  });
+
+  final double amount;
+  final DateTime date;
+  final String? categoryId;
+  final String? note;
+  final String? paymentMethod;
+
+  factory ReceiptAnalysis.fromJson(Map<String, dynamic> json) => ReceiptAnalysis(
+    amount: (json['amount'] as num).toDouble(),
+    date: DateTime.parse(json['date'] as String),
+    categoryId: json['categoryId'] as String?,
+    note: json['note'] as String?,
+    paymentMethod: json['paymentMethod'] as String?,
   );
 }
 

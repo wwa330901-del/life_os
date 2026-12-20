@@ -1,5 +1,5 @@
-import { Injectable, Logger } from '@nestjs/common';
-import { ReceiptReaderService, receiptToAgentText } from './receipt-reader.service';
+import { HttpException, Injectable, Logger } from '@nestjs/common';
+import { FinanceReceiptService, receiptQuestionText } from '../finance/finance-receipt.service';
 import { SYSTEM_TROUBLE_MESSAGE } from '../error-report/system-trouble';
 import { aiUnavailableMessage, AiUnavailableError } from '../ai/ai-errors';
 import { needClaudeKey } from '../ai/claude';
@@ -22,7 +22,7 @@ export class LineAiService {
     private readonly knowledgeAnalysisPipeline: KnowledgeAnalysisPipeline,
     private readonly usersService: UsersService,
     private readonly aiAgent: AiAgentService,
-    private readonly receiptReader: ReceiptReaderService,
+    private readonly receipts: FinanceReceiptService,
     private readonly out: LineReplyService,
     private readonly lineKnowledge: LineKnowledgeService,
   ) {}
@@ -35,27 +35,27 @@ export class LineAiService {
     const userId = link.userId;
     try {
       const data = await this.out.fetchLineMessageContent(messageId);
-      // 拍收據記帳（2026-10-01）：是單據就交給萬用 AI 記帳，不進知識庫。
+      // 拍收據記帳（2026-10-01；2026-12-20 改成讀完直接列帳戶按鈕，按一下就記好，
+      // 不再讓 AI 猜帳戶再問確定）。是單據就不進知識庫。
       const apiKey = (await this.usersService.findById(userId))?.claudeApiKey ?? null;
-      let receipt: Awaited<ReturnType<ReceiptReaderService['read']>> = null;
+      const spaceId = apiKey ? await this.receipts.spaceIdOf(userId) : null;
+      let analysis: Awaited<ReturnType<FinanceReceiptService['analyze']>> = null;
       try {
-        receipt = apiKey ? await this.receiptReader.read(userId, apiKey, data) : null;
+        analysis = apiKey && spaceId ? await this.receipts.analyze(userId, spaceId, data, 'image/jpeg', apiKey) : null;
       } catch (error) {
         if (!(error instanceof AiUnavailableError)) throw error;
         await this.out.reply(replyToken, aiUnavailableMessage(error));
         return;
       }
-      if (apiKey && receipt) {
-        const heading = `🧾 收據：${receipt.merchant ? `${receipt.merchant} ` : ''}${receipt.total.toLocaleString('en-US')} 元`;
-        const handled = await this.out.replyPrefix.run(heading, () =>
-          this.tryAiAgent(link, receiptToAgentText(receipt), replyToken, apiKey, true),
-        );
-        if (!handled) {
-          await this.out.reply(
-            replyToken,
-            `${heading}\n\n${SYSTEM_TROUBLE_MESSAGE}\n先直接打「${receipt.items ?? receipt.merchant ?? '消費'} ${receipt.total}」也可以記帳。`,
-          );
+      if (analysis && spaceId) {
+        const { draftId, accounts } = await this.receipts.createDraft(userId, spaceId, analysis);
+        if (!accounts.length) {
+          await this.out.reply(replyToken, `${receiptQuestionText(analysis).split('\n')[0]}\n\n你還沒有任何帳戶，先到元序 App 新增一個帳戶，再傳一次照片。`);
+          return;
         }
+        const buttons = accounts.slice(0, 12).map((a) => ({ label: a.name.slice(0, 20), data: `rcpt:${draftId}:${a.id}` }));
+        buttons.push({ label: '不記了', data: `rcpt:${draftId}:cancel` });
+        await this.out.replyWithButtons(replyToken, receiptQuestionText(analysis), buttons);
         return;
       }
       const sourceKey = sourceKeyForBytes(data);
@@ -79,6 +79,23 @@ export class LineAiService {
         error as Error,
       );
       await this.out.reply(replyToken, '圖片下載失敗，請再傳一次看看。');
+    }
+  }
+
+  /** 收據訊息上的帳戶按鈕：rcpt:<草稿id>:<帳戶id|cancel>。 */
+  async handleReceiptPostback(link: LineAccountLink, data: string, replyToken: string): Promise<void> {
+    const m = /^rcpt:([\w-]+):([\w-]+)$/.exec(data);
+    if (!m) return;
+    try {
+      const message =
+        m[2] === 'cancel' ? await this.receipts.cancelDraft(link.userId, m[1]) : await this.receipts.useDraft(link.userId, m[1], m[2]);
+      await this.out.reply(replyToken, message);
+    } catch (error) {
+      if (error instanceof HttpException && error.getStatus() < 500) {
+        await this.out.reply(replyToken, `沒有記成：${error.message}`);
+        return;
+      }
+      throw error;
     }
   }
 

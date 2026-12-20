@@ -14,6 +14,7 @@ import { FinanceBudgetsController } from './finance-budgets.controller';
 import { FinanceBudgetsService } from './finance-budgets.service';
 import { FinanceRecurringTransactionsController } from './finance-recurring-transactions.controller';
 import { FinanceRecurringTransactionsService } from './finance-recurring-transactions.service';
+import { FinanceRecurringConfirmService } from './finance-recurring-confirm.service';
 import { FinanceLoansController } from './finance-loans.controller';
 import { FinanceLoanInvitesController } from './finance-loan-invites.controller';
 import { FinanceLoansService } from './finance-loans.service';
@@ -50,6 +51,7 @@ import { FinanceReconcileService } from './finance-reconcile.service';
     FinanceTransactionsService,
     FinanceBudgetsService,
     FinanceRecurringTransactionsService,
+    FinanceRecurringConfirmService,
     FinanceLoansService,
     FinanceAdvancesService,
     CreditCardService,
@@ -75,6 +77,8 @@ import { FinanceReconcileService } from './finance-reconcile.service';
     FinanceAdvancesService,
     // 理財評估：固定薪資＝每月定期收入。
     FinanceRecurringTransactionsService,
+    // 定期交易確認：LINE 的「已扣款／還沒」按鈕。
+    FinanceRecurringConfirmService,
     // 信用卡繳款：AI 查帳單、繳卡費。
     CreditCardService,
     // 訂閱費偵測：AI、LINE「訂閱」。

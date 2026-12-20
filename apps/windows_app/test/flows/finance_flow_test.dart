@@ -47,6 +47,8 @@ void main() {
 
     await tester.tap(find.text('新增交易'));
     await tester.pumpAndSettle();
+    // 新增時可以拍收據自動填（2026-12-20）。
+    expect(find.text('拍收據／發票自動填'), findsOneWidget);
     await tester.enterText(find.widgetWithText(TextField, '金額'), '180');
     await tester.tap(find.widgetWithText(DropdownButtonFormField<String>, '分類'));
     await tester.pumpAndSettle();

@@ -47,4 +47,9 @@ export class UpdateFinanceRecurringTransactionDto {
   @IsOptional()
   @IsBoolean()
   active?: boolean;
+
+  /// 到了扣款日先問「扣款了嗎」，確認才記帳（預設 true）。
+  @IsOptional()
+  @IsBoolean()
+  requireConfirm?: boolean;
 }

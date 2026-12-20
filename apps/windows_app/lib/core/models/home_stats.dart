@@ -67,6 +67,8 @@ class HomeRecurringItem {
     required this.firedThisMonth,
     required this.thisMonthDate,
     required this.nextDate,
+    this.pendingConfirm = false,
+    this.requireConfirm = false,
   });
 
   final String label;
@@ -77,6 +79,10 @@ class HomeRecurringItem {
   final DateTime thisMonthDate;
   final DateTime nextDate;
 
+  /// 這期到了還沒按「已扣款」（2026-12-20）。
+  final bool pendingConfirm;
+  final bool requireConfirm;
+
   factory HomeRecurringItem.fromJson(Map<String, dynamic> json) => HomeRecurringItem(
     label: json['label'] as String,
     type: json['type'] as String,
@@ -85,6 +91,8 @@ class HomeRecurringItem {
     firedThisMonth: json['firedThisMonth'] as bool? ?? false,
     thisMonthDate: DateTime.parse(json['thisMonthDate'] as String),
     nextDate: DateTime.parse(json['nextDate'] as String),
+    pendingConfirm: json['pendingConfirm'] as bool? ?? false,
+    requireConfirm: json['requireConfirm'] as bool? ?? false,
   );
 }
 

@@ -147,6 +147,9 @@ export class LineService {
           if (link && data.startsWith('todo:')) await this.todos.handleTodoPostback(link, data, replyToken, event.postback?.params?.datetime);
           // 知識庫「存過了」訊息上的按鈕
           if (link && data.startsWith('kb:')) await this.knowledge.handleKnowledgePostback(link, data, replyToken);
+          // 收據的帳戶按鈕、定期交易的「已扣款／還沒」（2026-12-20）
+          if (link && data.startsWith('rcpt:')) await this.ai.handleReceiptPostback(link, data, replyToken);
+          if (link && data.startsWith('rec:')) await this.finance.handleRecurringPostback(link, data, replyToken);
           // AI 問確認時的「確定」「取消」按鈕：當成使用者打了那句話
           const answer = AI_POSTBACK_TEXT[data];
           if (link && answer) await this.handleTextForLinkedUser(link, answer, replyToken, undefined);
@@ -304,6 +307,8 @@ export class LineService {
 
     if (quoted?.todoId && (await this.todos.tryHandleQuotedReminder(link, quoted.todoId, text, replyToken))) return;
     if (link.pendingSnoozeTodoId && (await this.todos.tryResolveSnooze(link, text, replyToken))) return;
+    // 定期交易按了「金額不一樣」之後打的金額。
+    if (await this.finance.tryResolveRecurringAmount(link, text, replyToken)) return;
 
     // --- 知識庫：任何等待中的狀態一律優先處理，因為此時使用者打的任何文字
     // （包含剛好也是選單指令字面的內容）都是在回答那個等待中的問題，不是在

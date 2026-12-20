@@ -972,8 +972,10 @@ class ApiClient {
     required int dayOfMonth,
     FinanceRecurringHolidayAdjustment holidayAdjustment = FinanceRecurringHolidayAdjustment.none,
     String? note,
+    bool requireConfirm = true,
   }) async {
     await _post('/spaces/$spaceId/finance/recurring-transactions', {
+      'requireConfirm': requireConfirm,
       'type': type.toJson(),
       if (amount != null) 'amount': amount,
       'accountId': accountId,
@@ -1001,8 +1003,10 @@ class ApiClient {
     FinanceRecurringHolidayAdjustment? holidayAdjustment,
     String? note,
     bool? active,
+    bool? requireConfirm,
   }) async {
     await _patchIgnoreBody('/spaces/$spaceId/finance/recurring-transactions/$id', {
+      if (requireConfirm != null) 'requireConfirm': requireConfirm,
       if (type != null) 'type': type.toJson(),
       if (clearAmount)
         'amount': null
@@ -1020,6 +1024,35 @@ class ApiClient {
 
   Future<void> deleteFinanceRecurringTransaction({required String spaceId, required String id}) async {
     await _delete('/spaces/$spaceId/finance/recurring-transactions/$id');
+  }
+
+  /// 到了扣款日、還沒確認的定期交易（2026-12-20）。
+  Future<List<FinanceRecurringPending>> listFinanceRecurringPending(String spaceId) async {
+    final body = await _getList('/spaces/$spaceId/finance/recurring-transactions/pending');
+    return body.map((e) => FinanceRecurringPending.fromJson(e as Map<String, dynamic>)).toList();
+  }
+
+  /// 已扣款：記帳。[amount] 不給就用設定的金額。回傳要顯示的訊息。
+  Future<String> confirmFinanceRecurringPending({required String spaceId, required String id, double? amount}) async {
+    final body = await _post('/spaces/$spaceId/finance/recurring-transactions/pending/$id/confirm', {
+      if (amount != null) 'amount': amount,
+    });
+    return body['message'] as String? ?? '已記帳';
+  }
+
+  /// 這期沒有：不記也不再問。
+  Future<String> skipFinanceRecurringPending({required String spaceId, required String id}) async {
+    final body = await _post('/spaces/$spaceId/finance/recurring-transactions/pending/$id/skip', {});
+    return body['message'] as String? ?? '這期不記';
+  }
+
+  /// 拍收據：讀出金額、日期、分類（2026-12-20）。
+  Future<ReceiptAnalysis> readReceipt({required String spaceId, required String imageBase64, required String mimeType}) async {
+    final body = await _post('/spaces/$spaceId/finance/receipts/read', {
+      'imageBase64': imageBase64,
+      'mimeType': mimeType,
+    });
+    return ReceiptAnalysis.fromJson(body);
   }
 
   Future<FinanceLoansPage> listFinanceLoans(

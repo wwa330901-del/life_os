@@ -212,10 +212,12 @@ class RecurringStatusCard extends StatelessWidget {
                         ),
                         const SizedBox(width: 8),
                         _StatusChip(
-                          text: r.firedThisMonth
-                              ? '✓ ${_md(r.thisMonthDate)} ${r.amount == null ? '已提醒' : '已自動記帳'}'
+                          text: r.pendingConfirm
+                              ? '⏳ 待確認'
+                              : r.firedThisMonth
+                              ? '✓ ${_md(r.thisMonthDate)} ${r.requireConfirm ? '已處理' : r.amount == null ? '已提醒' : '已自動記帳'}'
                               : '這個月還沒到',
-                          done: r.firedThisMonth,
+                          done: r.firedThisMonth && !r.pendingConfirm,
                         ),
                         const SizedBox(width: 8),
                         Text('下次 ${_md(r.nextDate)}', style: TextStyle(fontSize: 13, color: scheme.onSurfaceVariant)),

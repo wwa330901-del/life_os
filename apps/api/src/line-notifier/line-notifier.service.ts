@@ -19,7 +19,8 @@ export function buttonMessage(text: string, buttons: LineMessageButton[]) {
       body: { type: 'box', layout: 'vertical', contents: [{ type: 'text', text, wrap: true }] },
       footer: {
         type: 'box',
-        layout: 'horizontal',
+        // 超過 3 個（定期交易確認、收據選帳戶）橫排會擠到字被截掉，改直排。
+        layout: buttons.length > 3 ? 'vertical' : 'horizontal',
         spacing: 'sm',
         contents: buttons.map((b, index) => ({
           type: 'button',
@@ -52,10 +53,10 @@ export class LineNotifierService {
   /** No-op if this space isn't a personal space or its owner never linked
    * a LINE account — there's no other channel to reach them through, so a
    * silent skip is the right behavior rather than throwing. */
-  async notifyBySpace(spaceId: string, text: string): Promise<void> {
+  async notifyBySpace(spaceId: string, text: string, buttons?: LineMessageButton[]): Promise<void> {
     const space = await this.prisma.space.findUnique({ where: { id: spaceId } });
     if (!space?.ownerUserId) return;
-    await this.notifyByUser(space.ownerUserId, text);
+    await this.notifyByUser(space.ownerUserId, text, buttons);
   }
 
   /** No-op if this user never linked a LINE account. */

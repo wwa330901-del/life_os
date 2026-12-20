@@ -834,6 +834,58 @@ model FinanceRecurringTransaction {
   /// "YYYY-MM" of the last month this already fired in — stops the daily
   /// cron from double-firing if it runs more than once on the trigger day.
   lastTriggeredMonth String?
+
+  /// 2026-12-20：到了扣款日先用 LINE／App 問「扣款了嗎」，按「已扣款」才記帳，
+  /// 沒確認就每天再問。false＝照舊到了就自動記。原本就有的、新增的都預設要確認。
+  requireConfirm Boolean @default(true)
+
+  pendings FinanceRecurringPending[]
+}
+
+enum FinanceRecurringPendingStatus {
+  PENDING
+  CONFIRMED
+  SKIPPED
+}
+
+/// 要確認的定期交易這一期（2026-12-20）：扣款日到了建一筆，等使用者按
+/// 「已扣款」（記帳）／「這期沒有」（不記）；「還沒」就隔天再問。
+model FinanceRecurringPending {
+  id        String   @id @default(uuid())
+  createdAt DateTime @default(now())
+
+  recurringId String
+  recurring   FinanceRecurringTransaction @relation(fields: [recurringId], references: [id], onDelete: Cascade)
+  spaceId     String
+
+  /// 這一期的扣款日（UTC 午夜），確認後記帳就用這天。
+  dueDate DateTime
+  status  FinanceRecurringPendingStatus @default(PENDING)
+
+  /// 最後一次問的台北日期 YYYY-MM-DD，同一天不重問。
+  lastAskedDate    String?
+  /// 按了「金額不一樣」：30 分鐘內打的數字就當實際金額。
+  awaitingAmountAt DateTime?
+  resolvedAt       DateTime?
+  transactionId    String?
+
+  @@unique([recurringId, dueDate])
+  @@index([spaceId, status])
+}
+
+/// 拍收據記帳（2026-12-20）：讀好的收據先存起來，LINE 上按了帳戶按鈕才記帳。
+model FinanceReceiptDraft {
+  id         String    @id @default(uuid())
+  createdAt  DateTime  @default(now())
+  userId     String
+  spaceId    String
+  amount     Float
+  date       DateTime
+  categoryId String?
+  note       String?
+  usedAt     DateTime?
+
+  @@index([userId, createdAt])
 }
 
 enum StockTransactionType {

@@ -12,6 +12,10 @@ import { RetirementService } from './retirement.service';
 import { RetirementController } from './retirement.controller';
 import { RetirementAiService } from './retirement-ai.service';
 import { KnowledgeModule } from '../knowledge/knowledge.module';
+import { UsersModule } from '../users/users.module';
+import { ReceiptReaderService } from './receipt-reader.service';
+import { FinanceReceiptService } from './finance-receipt.service';
+import { FinanceReceiptController } from './finance-receipt.controller';
 
 /// Split out from FinanceModule (rather than added to it) specifically to
 /// avoid a circular import — StocksModule already imports FinanceModule
@@ -20,10 +24,11 @@ import { KnowledgeModule } from '../knowledge/knowledge.module';
 /// of living inside either one.
 @Module({
   // KnowledgeModule for AiUsageService（理財評估用 AI）。
-  imports: [FinanceModule, StocksModule, KnowledgeModule],
-  controllers: [FinanceReportController, WishlistController, RetirementController],
-  providers: [FinanceReportService, FinanceHealthService, FinancePlanService, WishlistService, WishlistAiService, RetirementService, RetirementAiService],
+  // UsersModule 拿 Claude 金鑰（拍收據記帳）。
+  imports: [FinanceModule, StocksModule, KnowledgeModule, UsersModule],
+  controllers: [FinanceReceiptController, FinanceReportController, WishlistController, RetirementController],
+  providers: [ReceiptReaderService, FinanceReceiptService, FinanceReportService, FinanceHealthService, FinancePlanService, WishlistService, WishlistAiService, RetirementService, RetirementAiService],
   // 人生目標的「淨資產」追蹤用同一套算法，不另寫一份。購物車給萬用 AI、LINE 用。
-  exports: [FinanceReportService, FinanceHealthService, FinancePlanService, WishlistService, WishlistAiService, RetirementService, RetirementAiService],
+  exports: [FinanceReceiptService, FinanceReportService, FinanceHealthService, FinancePlanService, WishlistService, WishlistAiService, RetirementService, RetirementAiService],
 })
 export class FinanceReportModule {}

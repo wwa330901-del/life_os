@@ -1,4 +1,4 @@
-import { IsEnum, IsInt, IsNumber, IsOptional, IsString, Max, Min } from 'class-validator';
+import { IsBoolean, IsEnum, IsInt, IsNumber, IsOptional, IsString, Max, Min } from 'class-validator';
 import { AMOUNT_TOO_LARGE, MAX_AMOUNT } from '../amount-limit';
 import {
   FinanceRecurringHolidayAdjustment,
@@ -44,4 +44,9 @@ export class CreateFinanceRecurringTransactionDto {
   @IsOptional()
   @IsString()
   note?: string;
+
+  /// 到了扣款日先問「扣款了嗎」，確認才記帳（預設 true）。
+  @IsOptional()
+  @IsBoolean()
+  requireConfirm?: boolean;
 }
