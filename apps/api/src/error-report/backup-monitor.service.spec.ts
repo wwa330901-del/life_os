@@ -9,7 +9,10 @@ function run(response: unknown) {
   jest.spyOn(service['logger'], 'warn').mockImplementation();
   return { service, error };
 }
-const ok = (runs: { created_at: string }[]) => ({ ok: true, json: () => Promise.resolve({ workflow_runs: runs }) });
+const ok = (runs: { created_at: string; conclusion?: string | null }[]) => ({
+  ok: true,
+  json: () => Promise.resolve({ workflow_runs: runs.map((r) => ({ conclusion: 'success', ...r })) }),
+});
 
 describe('BackupMonitorService', () => {
   const realFetch = global.fetch;
@@ -27,6 +30,29 @@ describe('BackupMonitorService', () => {
     const { service, error } = run(ok([{ created_at: '2026-11-08T00:00:00Z' }]));
     await service.check(now);
     expect(error).toHaveBeenCalledTimes(1);
+  });
+
+  it('最新一次失敗、前一次成功且夠近：不吵', async () => {
+    const { service, error } = run(
+      ok([
+        { created_at: '2026-11-09T20:00:00Z', conclusion: 'failure' },
+        { created_at: '2026-11-09T18:30:00Z' },
+      ]),
+    );
+    await service.check(now);
+    expect(error).not.toHaveBeenCalled();
+  });
+
+  it('最近幾次都失敗或還在跑：用最後一次成功的時間判斷', async () => {
+    const { service, error } = run(
+      ok([
+        { created_at: '2026-11-09T20:00:00Z', conclusion: null },
+        { created_at: '2026-11-09T00:00:00Z', conclusion: 'failure' },
+        { created_at: '2026-11-08T00:00:00Z' },
+      ]),
+    );
+    await service.check(now);
+    expect(error.mock.calls[0][0]).toContain('2026-11-08T00:00:00Z');
   });
 
   it('從來沒成功過：通知', async () => {
